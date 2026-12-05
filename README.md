@@ -26,7 +26,7 @@ It's a small portable app with no installer and no account. It's a companion to 
 
 - **A new alarms and timers window** in the same Signal layout as Kinetik Notes and Calendar: a list of tools on the left (Alarms, Timer, Stopwatch, Focus, Meeting planner), the page in the middle with a big Impact count and heading, and a right rail with what rings next, what is running and your next calendar event. Click an alarm's time or label to change it, tap the day chips to switch days, and start a timer with one click.
 - **Fewer themes:** the widget now has just four: **Signal Dark**, **Signal Light**, **Runner Dark** and **Runner Light** (yellow, Bahnschrift type), plus Match Windows and Match app theme. Anyone on an older theme is moved to Signal Dark.
-- Runner Dark and Runner Light are also in the shared app theme.
+- Runner Dark and Runner Light are also in the shared app theme. **Runner Light uses light blue** instead of yellow (3.1.1), so it shows up on a light background.
 
 ## What's new in 3.0
 

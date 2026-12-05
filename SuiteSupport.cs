@@ -491,7 +491,7 @@ namespace KinetikSuite
         static readonly Dictionary<string, System.Drawing.Color[]> accents = new Dictionary<string, System.Drawing.Color[]>
         {
             { "Signal", new[] { C(255, 90, 0), C(255, 90, 0) } },
-            { "Runner", new[] { C(255, 242, 0), C(0, 112, 119) } },
+            { "Runner", new[] { C(255, 242, 0), C(0, 112, 176) } },
             { "Sky", new[] { C(76, 194, 255), C(0, 110, 200) } },
             { "Violet", new[] { C(167, 139, 250), C(110, 70, 230) } },
             { "Mint", new[] { C(52, 211, 153), C(10, 140, 95) } },

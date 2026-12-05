@@ -20,11 +20,11 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Kinetik Clock")]
 [assembly: AssemblyProduct("Kinetik Clock")]
 [assembly: AssemblyCopyright("Copyright © 2026 Akila Sella Hennedige")]
-[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.1.1.0")]
 
 static class Program
 {
-    public const string Version = "3.1.0";
+    public const string Version = "3.1.1";
     // --demo: made-up places, nothing read from or saved to this PC. "--theme Name" picks its theme (for screenshots).
     public static bool Demo;
     public static string DemoTheme; public static int DemoStyle; public static bool DemoFull, DemoNext; // --next: a made-up next calendar event
@@ -547,7 +547,7 @@ class Theme
         Name = name; Bg = bg; Text = text; Sub = sub; Accent = accent; Light = light; Sig = name.StartsWith("Signal") || name.StartsWith("Runner"); Run = name.StartsWith("Runner");
     }
 
-    public Color Label { get { return Run && Light ? C(0, 112, 119) : Accent; } } // accent as text colour: Runner Light's yellow is unreadable on white
+    public Color Label { get { return Run && Light ? C(0, 112, 176) : Accent; } } // accent as text colour: a deeper blue on Runner Light
     public Color Line { get { return Run ? (Light ? C(190, 194, 193) : C(60, 70, 73)) : Sig ? (Light ? C(217, 211, 197) : C(42, 45, 48)) : Term ? Color.FromArgb(110, Sub) : Light ? Color.FromArgb(30, 0, 0, 0) : Color.FromArgb(28, 255, 255, 255); } }
 
     static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
@@ -575,7 +575,7 @@ class Theme
         new Theme("Signal Dark", C(13, 14, 15), C(244, 241, 234), C(141, 146, 150), C(255, 90, 0), false),
         new Theme("Signal Light", C(247, 243, 235), C(8, 8, 7), C(107, 102, 92), C(255, 90, 0), true),
         new Theme("Runner Dark", C(18, 22, 24), C(247, 247, 242), C(176, 190, 192), C(255, 242, 0), false),
-        new Theme("Runner Light", C(244, 244, 242), C(10, 10, 10), C(76, 85, 85), C(255, 242, 0), true),
+        new Theme("Runner Light", C(244, 244, 242), C(10, 10, 10), C(76, 85, 85), C(0, 150, 220), true),
     };
 
     public static Theme Get(string name)
