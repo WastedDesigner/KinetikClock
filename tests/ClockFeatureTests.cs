@@ -107,10 +107,8 @@ static class ClockFeatureTests
         {
             clock.ShowTools(page);
             Application.DoEvents(); Thread.Sleep(400); Application.DoEvents();
-            var win = Application.OpenForms.OfType<KinetikSuite.SettingsWindow>().First();
-            win.StartPosition = FormStartPosition.Manual; win.Location = new Point(-3000, -3000);
-            Application.DoEvents(); Thread.Sleep(300); Application.DoEvents();
-            using (var bmp = new Bitmap(win.Width, win.Height)) { win.DrawToBitmap(bmp, new Rectangle(0, 0, win.Width, win.Height)); bmp.Save(Path.Combine(args[0], "clock-" + page + ".png")); }
+            var win = Application.OpenForms.OfType<ToolsForm>().First();
+            win.Shot(Path.Combine(args[0], "clock-" + page + ".png"));
             win.Close(); Application.DoEvents();
         }
         Environment.Exit(0);

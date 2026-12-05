@@ -20,11 +20,11 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Kinetik Clock")]
 [assembly: AssemblyProduct("Kinetik Clock")]
 [assembly: AssemblyCopyright("Copyright © 2026 Akila Sella Hennedige")]
-[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
 
 static class Program
 {
-    public const string Version = "3.0.0";
+    public const string Version = "3.1.0";
     // --demo: made-up places, nothing read from or saved to this PC. "--theme Name" picks its theme (for screenshots).
     public static bool Demo;
     public static string DemoTheme; public static int DemoStyle; public static bool DemoFull, DemoNext; // --next: a made-up next calendar event
@@ -53,6 +53,18 @@ static class Program
             if (!Demo) Backup.OfferRestore();
             var app = new ClockForm();
             // --settings opens the settings window once the app has started.
+            // --tools [Page] opens the alarms and timers window; --toolshot file.png (with --demo) saves it and quits.
+            int toi = Array.IndexOf(args, "--tools"), tsi = Array.IndexOf(args, "--toolshot");
+            if (toi >= 0 || tsi >= 0)
+            {
+                string tp = toi >= 0 && toi + 1 < args.Length && !args[toi + 1].StartsWith("--") ? args[toi + 1] : null;
+                EventHandler once = null; once = (s2, e2) =>
+                {
+                    Application.Idle -= once; app.ShowTools(tp);
+                    if (tsi >= 0 && tsi + 1 < args.Length) { var t = new System.Windows.Forms.Timer { Interval = 1500 }; t.Tick += (s3, e3) => { t.Stop(); try { app.ToolsShot(args[tsi + 1]); } catch { } Application.Exit(); }; t.Start(); }
+                };
+                Application.Idle += once;
+            }
             if (args.Contains("--settings")) { EventHandler once = null; once = (s2, e2) => { Application.Idle -= once; app.ShowSettings(); }; Application.Idle += once; }
             using (new KinetikSuite.Shutdown("KinetikClock" + (Demo ? "Demo" : ""), () => { app.Close(); Application.Exit(); }))
                 Application.Run(app);
@@ -120,7 +132,7 @@ class Settings
         if (Program.Demo)
             return new Settings
             {
-                Layer = 2, Style = Program.DemoStyle, ThemeName = Program.DemoTheme ?? "Signal Dark", X = 240, Y = 160, ShowOffset = Program.DemoFull, Seconds = Program.DemoFull, Scale = Program.DemoFull ? 106 : 100, Opacity = Program.DemoFull ? 95 : CommonMenu.DefaultOpacity,
+                Alarms = "06:30|1|Gym|62\n07:15|1|Wake the kids|62\n13:00|0|Tokyo standup|8\n22:30|1|Wind down|127", Layer = 2, Style = Program.DemoStyle, ThemeName = Program.DemoTheme ?? "Signal Dark", X = 240, Y = 160, ShowOffset = Program.DemoFull, Seconds = Program.DemoFull, Scale = Program.DemoFull ? 106 : 100, Opacity = Program.DemoFull ? 95 : CommonMenu.DefaultOpacity,
                 Places = (Program.DemoFull ? "Local=" + (char)10 + "" : "") + "London=GMT Standard Time\nNew York=Eastern Standard Time\nTokyo=Tokyo Standard Time\nSydney=AUS Eastern Standard Time\nSan Francisco=Pacific Standard Time"
             };
         Settings s = null;
@@ -164,6 +176,7 @@ class Settings
                 if (k != null && ok && k.GetValue("SignalLook") == null) { s.ThemeName = "Signal Dark"; s.SignalLook = 1; KinetikSuite.Look.Save("Signal Dark", "Signal"); } // 3.0.0: the new look, once
         }
         catch { ok = false; }
+        if (s.ThemeName != "Auto" && s.ThemeName != "App" && !Theme.All.Any(t => t.Name == s.ThemeName)) s.ThemeName = "Signal Dark"; // the other colour themes were cut in 3.1
         KinetikSuite.SettingsValidation.Sanitize(s); return s;
     }
 
@@ -237,7 +250,7 @@ static class Alarms
 
     public static string DaysText(int days)
     {
-        return days == 0 ? "Once" : days == EveryDay ? "Every day" : days == Weekdays ? "Weekdays" : days == Weekends ? "Weekends" : "Some days";
+        return days == 0 ? "Once" : days == EveryDay ? "Every day" : days == Weekdays ? "Weekdays" : days == Weekends ? "Weekends" : string.Join(", ", new[] { 1, 2, 3, 4, 5, 6, 0 }.Where(b => (days >> b & 1) == 1).Select(b => CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedDayName((DayOfWeek)b)));
     }
 
     // Every day, then weekdays, then weekends, then once.
@@ -525,15 +538,17 @@ class Theme
     public readonly string Name;
     public readonly Color Bg, Text, Sub, Accent;
     public readonly bool Light;
-    public bool Sig; // Signal: square card, orange rule, Impact type (needs Impact installed, see Clock.SigOn)
+    public bool Run; // Runner: yellow, Bahnschrift type
+    public bool Sig; // Signal and Runner: square card, orange rule, Impact type (needs Impact installed, see Clock.SigOn)
     public static readonly Color SigInk = Color.FromArgb(8, 8, 7);
 
     public Theme(string name, Color bg, Color text, Color sub, Color accent, bool light)
     {
-        Name = name; Bg = bg; Text = text; Sub = sub; Accent = accent; Light = light; Sig = name.StartsWith("Signal");
+        Name = name; Bg = bg; Text = text; Sub = sub; Accent = accent; Light = light; Sig = name.StartsWith("Signal") || name.StartsWith("Runner"); Run = name.StartsWith("Runner");
     }
 
-    public Color Line { get { return Sig ? (Light ? C(217, 211, 197) : C(42, 45, 48)) : Term ? Color.FromArgb(110, Sub) : Light ? Color.FromArgb(30, 0, 0, 0) : Color.FromArgb(28, 255, 255, 255); } }
+    public Color Label { get { return Run && Light ? C(0, 112, 119) : Accent; } } // accent as text colour: Runner Light's yellow is unreadable on white
+    public Color Line { get { return Run ? (Light ? C(190, 194, 193) : C(60, 70, 73)) : Sig ? (Light ? C(217, 211, 197) : C(42, 45, 48)) : Term ? Color.FromArgb(110, Sub) : Light ? Color.FromArgb(30, 0, 0, 0) : Color.FromArgb(28, 255, 255, 255); } }
 
     static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
 
@@ -559,30 +574,14 @@ class Theme
     {
         new Theme("Signal Dark", C(13, 14, 15), C(244, 241, 234), C(141, 146, 150), C(255, 90, 0), false),
         new Theme("Signal Light", C(247, 243, 235), C(8, 8, 7), C(107, 102, 92), C(255, 90, 0), true),
-        new Theme("Midnight", C(22, 22, 26), C(242, 242, 246), C(168, 168, 180), C(240, 88, 88), false),
-        new Theme("Navy", C(22, 27, 40), C(236, 240, 248), C(138, 150, 176), C(77, 166, 255), false),
-        new Theme("Graphite", C(40, 40, 44), C(236, 236, 236), C(160, 160, 166), C(255, 159, 10), false),
-        new Theme("Nord", C(46, 52, 64), C(236, 239, 244), C(152, 162, 182), C(136, 192, 208), false),
-        new Theme("Dracula", C(40, 42, 54), C(248, 248, 242), C(150, 156, 192), C(255, 121, 198), false),
-        new Theme("Solarized", C(0, 43, 54), C(238, 232, 213), C(131, 148, 150), C(203, 75, 22), false),
-        new Theme("Forest", C(22, 33, 27), C(228, 240, 231), C(138, 166, 148), C(108, 201, 124), false),
-        new Theme("Ocean", C(12, 29, 45), C(228, 242, 250), C(128, 160, 186), C(56, 198, 232), false),
-        new Theme("Sunset", C(40, 23, 35), C(250, 236, 240), C(192, 150, 172), C(255, 138, 92), false),
-        new Theme("Mono", C(10, 10, 10), C(245, 245, 245), C(140, 140, 140), C(245, 245, 245), false),
-        new Theme("OLED black", C(0, 0, 0), C(242, 242, 245), C(136, 136, 146), C(76, 194, 255), false),
-        new Theme("Mocha", C(30, 30, 46), C(205, 214, 244), C(147, 153, 178), C(203, 166, 247), false),
-        new Theme("Terminal", C(3, 10, 5), C(90, 255, 120), C(46, 170, 80), C(205, 255, 215), false),
-        new Theme("Amber terminal", C(12, 7, 0), C(255, 182, 40), C(185, 118, 22), C(255, 232, 180), false),
-        new Theme("Yellow terminal", C(0, 0, 0), C(255, 226, 0), C(200, 178, 0), C(255, 255, 190), false),
-        new Theme("Light", C(246, 246, 248), C(24, 24, 28), C(96, 96, 106), C(230, 70, 70), true),
-        new Theme("Paper", C(250, 246, 236), C(52, 42, 32), C(132, 116, 96), C(204, 92, 52), true),
-        new Theme("Frost", C(236, 242, 250), C(20, 30, 48), C(92, 106, 132), C(40, 120, 230), true),
+        new Theme("Runner Dark", C(18, 22, 24), C(247, 247, 242), C(176, 190, 192), C(255, 242, 0), false),
+        new Theme("Runner Light", C(244, 244, 242), C(10, 10, 10), C(76, 85, 85), C(255, 242, 0), true),
     };
 
     public static Theme Get(string name)
     {
         // "App" follows the theme and accent colour every Kinetik app shares.
-        if (name == "App") { var l = KinetikSuite.Look.Current; return new Theme("App", l.Card, l.Text, l.Sub, l.Accent, l.Light) { Sig = l.Name != null && l.Name.StartsWith("Signal") }; }
+        if (name == "App") { var l = KinetikSuite.Look.Current; return new Theme("App", l.Card, l.Text, l.Sub, l.Accent, l.Light) { Sig = l.Name != null && (l.Name.StartsWith("Signal") || l.Name.StartsWith("Runner")), Run = l.Name != null && l.Name.StartsWith("Runner") }; }
         if (name == "Auto")
         {
             bool light = false;
@@ -615,6 +614,14 @@ static class Draw
     {
         t = Math.Max(0, Math.Min(1, t));
         return Color.FromArgb((int)(a.A + (b.A - a.A) * t), (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+    }
+
+    // The display face of the Signal and Runner looks: Impact, or Bahnschrift Bold in Runner. pt is in points.
+    public static bool HasDisplay(Theme t) { return HasFont(t.Run ? "Bahnschrift" : "Impact"); }
+    public static Font Display(Theme t, float pt)
+    {
+        bool run = t.Run && HasFont("Bahnschrift");
+        return new Font(run ? "Bahnschrift" : "Impact", run ? pt * 0.9f : pt, run ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Point);
     }
 
     public static GraphicsPath Round(RectangleF r, float rad)
@@ -783,9 +790,7 @@ class ClockForm : Form
     readonly Pomodoro focus = new Pomodoro();
     readonly Watch watch = new Watch();
     readonly HashSet<string> firedAlarms = new HashSet<string>();
-    readonly List<Action> live = new List<Action>(); // the labels in the open tools window that count along
-    readonly System.Windows.Forms.Timer liveTimer = new System.Windows.Forms.Timer { Interval = 100 };
-    KinetikSuite.SettingsWindow tools;
+    ToolsForm tools;
     string footer = ""; // the line under the places: running timers and the next calendar event
 
     public ClockForm()
@@ -803,7 +808,11 @@ class ClockForm : Form
         tray.ContextMenuStrip = menu;
         tray.Visible = true;
         tick.Tick += (s, e) => { Tick(); CheckTools(); Render(false); };
-        liveTimer.Tick += (s, e) => { foreach (var u in live.ToList()) try { u(); } catch { } };
+        if (Program.Demo) // made-up running things for screenshots
+        {
+            timers.Add(new RunningTimer { Name = "Pasta timer", End = DateTime.Now.AddSeconds(252) });
+            focus.Start(DateTime.Now, c.FocusMin, c.ShortMin, c.LongMin); focus.End = DateTime.Now.AddSeconds(1110); focus.Done = 1;
+        }
         SystemEvents.TimeChanged += OnTimeChanged;
         SystemEvents.SessionSwitch += OnSession;
     }
@@ -868,7 +877,7 @@ class ClockForm : Form
     {
         surface.Dispose();
         if (disposing) { SystemEvents.SessionSwitch -= OnSession; SystemEvents.TimeChanged -= OnTimeChanged; }
-        if (disposing) { tick.Dispose(); liveTimer.Dispose(); tray.Dispose(); menu.Dispose(); DisposeFonts(); shadow.Dispose(); if (textLayer != null) textLayer.Dispose(); }
+        if (disposing) { tick.Dispose(); tray.Dispose(); menu.Dispose(); DisposeFonts(); shadow.Dispose(); if (textLayer != null) textLayer.Dispose(); }
         base.Dispose(disposing);
     }
 
@@ -972,7 +981,7 @@ class ClockForm : Form
     bool Dial { get { return c.Style == 0 || c.Style == 3 || c.Style == 5; } }
     bool TwoLine { get { return Dial || c.Style == 2 || c.Style == 4; } }
     Theme Th { get { return Theme.Get(c.ThemeName); } }
-    bool SigOn { get { return Th.Sig && Draw.HasFont("Impact"); } }
+    bool SigOn { get { return Th.Sig && Draw.HasDisplay(Th); } }
     float Hdr { get { return SigOn ? 48 * u : 0; } }
     bool Hero { get { return SigOn && c.Style == 4; } } // Signal + Big type: the first place is a huge time
     float RowHAt(int i) { return Hero && i == 0 ? 104 * u : RowH; }
@@ -1056,9 +1065,9 @@ class ClockForm : Form
         ampmF = new Font(fam, 8.5f * u / dpiFix, FontStyle.Bold, GraphicsUnit.Point);
         if (SigOn)
         {
-            timeF.Dispose(); timeF = new Font("Impact", (c.Style == 4 ? (c.Seconds ? 21 : 25) : Dial ? 21 : 18) * u / dpiFix, GraphicsUnit.Point);
-            impF = new Font("Impact", 16 * u / dpiFix, GraphicsUnit.Point);
-            heroF = new Font("Impact", (c.Seconds ? 44 : 62) * u / dpiFix, GraphicsUnit.Point);
+            timeF.Dispose(); timeF = Draw.Display(Th, (c.Style == 4 ? (c.Seconds ? 21 : 25) : Dial ? 21 : 18) * u / dpiFix);
+            impF = Draw.Display(Th, 16 * u / dpiFix);
+            heroF = Draw.Display(Th, (c.Seconds ? 44 : 62) * u / dpiFix);
         }
         fontKey = key;
     }
@@ -1156,7 +1165,7 @@ class ClockForm : Form
                 // header: a small accent label, the weekday in Impact, the date at the right, and a heavy rule
                 float hy = card.Y + 5 * u + 8 * u;
                 var now = DateTime.Now;
-                using (var lb = new SolidBrush(th.Accent)) g.DrawString("WORLD CLOCK", subF, lb, card.X + pad, hy);
+                using (var lb = new SolidBrush(th.Label)) g.DrawString("WORLD CLOCK", subF, lb, card.X + pad, hy);
                 g.DrawString(now.ToString("dddd").ToUpperInvariant(), impF, text, card.X + pad, hy + 11 * u);
                 g.DrawString(now.ToString("d MMM yyyy"), subF, sub, new RectangleF(card.X + pad, hy + 14 * u, card.Width - pad * 2, 20 * u), fmtR);
                 using (var pen = new Pen(th.Text, 2 * u)) g.DrawLine(pen, card.X + pad, card.Y + Hdr + 6 * u, card.Right - pad, card.Y + Hdr + 6 * u);
@@ -1178,7 +1187,7 @@ class ClockForm : Form
                     string hs, ht = TimeText(there, out hs);
                     var hsz = g.MeasureString(ht, heroF, 600, fmtL);
                     g.DrawString(ht, heroF, text, new RectangleF(x, y + 2 * u, card.Width, rh - 12 * u), fmtL);
-                    using (var lb = new SolidBrush(th.Accent))
+                    using (var lb = new SolidBrush(th.Label))
                         g.DrawString((hs != "" ? hs + " · " : "") + (pl.Name == "" ? "LOCAL" : pl.Name.ToUpperInvariant()), ampmF, lb, x + hsz.Width - 6 * u, y + rh - 34 * u);
                     using (var pen = new Pen(th.Text, 4 * u)) g.DrawLine(pen, x, y + rh - 4 * u, card.Right - pad, y + rh - 4 * u);
                     continue;
@@ -1399,158 +1408,21 @@ class ClockForm : Form
         f.Show();
     }
 
-    string toolsPage;
-    void RefreshTools(string page) { if (tools != null && !tools.IsDisposed && toolsPage == page) tools.ShowPage(page); }
-    void Started() { Tick(); Render(true); }
+    void RefreshTools(string page) { if (tools != null && !tools.IsDisposed) tools.Invalidate(); }
+    internal void Started() { Tick(); Render(true); }
+    internal void ToolsShot(string path) { if (tools != null) tools.Shot(path); }
+    internal Settings Cfg { get { return c; } }
+    internal List<RunningTimer> Timers { get { return timers; } }
+    internal Pomodoro Focus { get { return focus; } }
+    internal Watch Watch { get { return watch; } }
 
-    // Alarms and timers…: its own window, in the same layout as Settings.
+    // Alarms and timers…: its own window, in the Signal layout.
     public void ShowTools(string page = null)
     {
-        if (tools != null && !tools.IsDisposed) { tools.Activate(); if (page != null) tools.ShowPage(page); return; }
-        var pages = new List<KinetikSuite.SettingsWindow.Page>
-        {
-            new KinetikSuite.SettingsWindow.Page { Name = "Alarms", Glyph = "clock", Sub = "Ring at a time you set, on the days you choose.", Build = BuildAlarms },
-            new KinetikSuite.SettingsWindow.Page { Name = "Timer", Glyph = "timer", Sub = "Count down from any length of time.", Build = BuildTimer },
-            new KinetikSuite.SettingsWindow.Page { Name = "Stopwatch", Glyph = "timer", Sub = "Time something, with laps.", Build = BuildStopwatch },
-            new KinetikSuite.SettingsWindow.Page { Name = "Focus", Glyph = "clock", Sub = "Work in sessions with breaks between (Pomodoro).", Build = BuildFocus },
-            new KinetikSuite.SettingsWindow.Page { Name = "Meeting", Glyph = "places", Sub = "When two places are both at work.", Build = BuildMeeting },
-        };
-        tools = new KinetikSuite.SettingsWindow("Kinetik Clock", Program.Version, pages, page);
-        tools.Text = "Kinetik Clock: alarms and timers";
-        liveTimer.Start();
-        tools.FormClosed += (s, e) => { liveTimer.Stop(); live.Clear(); tools = null; toolsPage = null; };
+        if (tools != null && !tools.IsDisposed) { tools.Activate(); if (page != null) tools.SetPage(page); return; }
+        tools = new ToolsForm(this, page);
+        tools.FormClosed += (s, e) => tools = null;
         tools.Show();
-    }
-
-    Label LiveLabel(KinetikSuite.SettingsWindow.Builder b, float pt, Func<string> text)
-    {
-        var l = new Label { Font = new Font("Segoe UI", pt, FontStyle.Bold), ForeColor = KinetikSuite.Look.Current.Text, BackColor = KinetikSuite.Look.Current.Card, AutoSize = false, TextAlign = ContentAlignment.MiddleRight, Size = new Size((int)(150 * b.K), (int)(32 * b.K)), Text = text() };
-        live.Add(() => { var t = text(); if (l.Text != t) l.Text = t; });
-        return l;
-    }
-
-    void BuildAlarms(KinetikSuite.SettingsWindow.Builder b)
-    {
-        toolsPage = "Alarms"; live.Clear();
-        b.Section("Alarms");
-        var list = Alarms.Parse(c.Alarms);
-        if (list.Count == 0) b.Hint("No alarms yet.", 1);
-        for (int i = 0; i < list.Count; i++)
-        {
-            int idx = i; var a = list[i];
-            Action<Action<List<Alarm>>> edit = f => { var l = Alarms.Parse(c.Alarms); if (idx < l.Count) f(l); c.Alarms = Alarms.Join(l); c.Save(); b.Refresh(); };
-            string time = DateTime.Today.AddHours(a.Hour).AddMinutes(a.Minute).ToString(c.Use24h ? "HH:mm" : "h:mm tt", CultureInfo.InvariantCulture);
-            b.Buttons(time + (a.Label != "" ? "  ·  " + a.Label : ""), Alarms.DaysText(a.Days) + (a.On ? "" : "  ·  off"),
-                b.Button(a.On ? "On" : "Off", () => edit(l => l[idx].On = !l[idx].On), a.On),
-                b.Button("Repeat", () => edit(l => l[idx].Days = Alarms.NextRepeat(l[idx].Days))),
-                b.Button("Remove", () => edit(l => l.RemoveAt(idx))));
-        }
-        b.Buttons("New alarm", "A time such as 7:30 or 6:45pm", b.Button("Add…", () =>
-        {
-            var t = Prompt("New alarm", "Time (for example 7:30 or 6:45pm):", "7:00");
-            if (t == null) return;
-            var span = Alarms.ParseTime(t);
-            if (span == null) { MessageBox.Show("That isn't a time. Try 7:30 or 6:45pm.", "Kinetik Clock"); return; }
-            var label = Prompt("New alarm", "Label (optional):", "") ?? "";
-            var l = Alarms.Parse(c.Alarms);
-            l.Add(new Alarm { Hour = span.Value.Hours, Minute = span.Value.Minutes, Label = label.Trim() });
-            c.Alarms = Alarms.Join(l.OrderBy(x => x.Hour * 60 + x.Minute)); c.Save(); b.Refresh();
-        }, true));
-        b.Hint("An alarm opens a window you can snooze for five minutes or dismiss, and plays a sound until you do. Alarms ring while Kinetik Clock is running.", 2);
-    }
-
-    void BuildTimer(KinetikSuite.SettingsWindow.Builder b)
-    {
-        toolsPage = "Timer"; live.Clear();
-        Action<TimeSpan> start = len => { timers.Add(new RunningTimer { End = DateTime.Now + len, Name = Dur.Span(len) + " timer" }); Started(); b.Refresh(); };
-        b.Section("Start a timer");
-        b.Buttons("Minutes", "Tap one to start", new[] { 1, 5, 10, 15, 30, 60 }.Select(m => { int mm = m; return b.Small(m.ToString(), () => start(TimeSpan.FromMinutes(mm))); }).ToArray());
-        b.Buttons("Another length", "90s, 12m, 1h30m or 12:30", b.Button("Start…", () =>
-        {
-            var t = Prompt("Timer", "How long? (for example 90s, 12m, 1h30m or 12:30)", "10m");
-            if (t == null) return;
-            var len = Dur.ParseDuration(t);
-            if (len == null || len.Value.TotalSeconds < 1 || len.Value.TotalHours > 24) { MessageBox.Show("That isn't a length of time. Try 90s, 12m or 1h30m.", "Kinetik Clock"); return; }
-            start(len.Value);
-        }, true));
-        b.Section("Running");
-        if (timers.Count == 0) b.Hint("Nothing running. Timers count down on the clock, too.", 1);
-        foreach (var t in timers.OrderBy(x => x.End).ToList())
-        {
-            var tt = t;
-            var flow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = KinetikSuite.Look.Current.Card, Margin = Padding.Empty };
-            flow.Controls.Add(LiveLabel(b, 13f, () => Dur.Span(tt.End - DateTime.Now)));
-            var cancel = b.Small("✕", () => { timers.Remove(tt); Started(); b.Refresh(); });
-            cancel.Margin = new Padding((int)(6 * b.K), 0, 0, 0);
-            flow.Controls.Add(cancel);
-            flow.Size = flow.PreferredSize;
-            b.Row(tt.Name, "Ends " + tt.End.ToString(c.Use24h ? "HH:mm:ss" : "h:mm:ss tt", CultureInfo.InvariantCulture), flow);
-        }
-    }
-
-    void BuildStopwatch(KinetikSuite.SettingsWindow.Builder b)
-    {
-        toolsPage = "Stopwatch"; live.Clear();
-        b.Section("Stopwatch");
-        b.Row("Elapsed", null, LiveLabel(b, 18f, () => Watch.Text(watch.Elapsed(DateTime.Now))));
-        b.Buttons("Controls", null,
-            b.Button(watch.Running ? "Stop" : "Start", () => { if (watch.Running) watch.Stop(DateTime.Now); else watch.Start(DateTime.Now); Started(); b.Refresh(); }, true),
-            b.Button("Lap", () => { watch.Lap(DateTime.Now); b.Refresh(); }),
-            b.Button("Reset", () => { watch.Reset(); Started(); b.Refresh(); }));
-        if (watch.Laps.Count > 0) b.Section("Laps");
-        for (int i = watch.Laps.Count - 1; i >= 0; i--)
-        {
-            var total = new Label { Text = Watch.Text(watch.Laps[i]), Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = KinetikSuite.Look.Current.Text, BackColor = KinetikSuite.Look.Current.Card, AutoSize = false, TextAlign = ContentAlignment.MiddleRight, Size = new Size((int)(150 * b.K), (int)(32 * b.K)) };
-            b.Row("Lap " + (i + 1), "+" + Watch.Text(watch.Split(i)), total);
-        }
-    }
-
-    void BuildFocus(KinetikSuite.SettingsWindow.Builder b)
-    {
-        toolsPage = "Focus"; live.Clear();
-        b.Section("Focus timer");
-        b.Row(focus.Name, "Session " + (focus.Phase == 0 ? focus.Done % 4 + 1 : Math.Max(1, focus.Done % 4 == 0 ? 4 : focus.Done % 4)) + " of 4", LiveLabel(b, 18f, () => focus.Active ? Dur.Span(focus.Remaining(DateTime.Now)) : Dur.Span(Pomodoro.Length(focus.Phase, c.FocusMin, c.ShortMin, c.LongMin))));
-        b.Buttons("Controls", focus.Running ? "Running. It carries on to the next phase by itself." : null,
-            b.Button(focus.Running ? "Pause" : focus.Active ? "Resume" : "Start", () =>
-            {
-                if (focus.Running) focus.Pause(DateTime.Now); else focus.Start(DateTime.Now, c.FocusMin, c.ShortMin, c.LongMin);
-                Started(); b.Refresh();
-            }, true),
-            b.Button("Skip", () => { focus.Advance(DateTime.Now, c.FocusMin, c.ShortMin, c.LongMin); Started(); b.Refresh(); }),
-            b.Button("Reset", () => { focus.Reset(); Started(); b.Refresh(); }));
-        b.Section("Lengths");
-        var focusMins = new[] { 15, 20, 25, 30, 45, 50 }; var shortMins = new[] { 3, 5, 10 }; var longMins = new[] { 10, 15, 20, 30 };
-        b.Choice("Focus", null, focusMins.Select(m => m + " minutes").ToArray(), Math.Max(0, Array.IndexOf(focusMins, c.FocusMin)), i => { c.FocusMin = focusMins[i]; c.Save(); }, 140);
-        b.Choice("Short break", null, shortMins.Select(m => m + " minutes").ToArray(), Math.Max(0, Array.IndexOf(shortMins, c.ShortMin)), i => { c.ShortMin = shortMins[i]; c.Save(); }, 140);
-        b.Choice("Long break", "After every fourth focus session", longMins.Select(m => m + " minutes").ToArray(), Math.Max(0, Array.IndexOf(longMins, c.LongMin)), i => { c.LongMin = longMins[i]; c.Save(); }, 140);
-        b.Hint("Changes apply from the next phase.", 1);
-    }
-
-    void BuildMeeting(KinetikSuite.SettingsWindow.Builder b)
-    {
-        toolsPage = "Meeting"; live.Clear();
-        var zones = TimeZoneInfo.GetSystemTimeZones().ToList();
-        var ids = new[] { "" }.Concat(zones.Select(z => z.Id)).ToList();
-        var names = new[] { "This PC" }.Concat(zones.Select(z => z.DisplayName)).ToArray();
-        string idA = c.MeetA, idB = c.MeetB;
-        if (idA == "" && idB == "") idB = c.List.Select(p => p.Zone).FirstOrDefault(z => z != "") ?? "";
-        Func<string, TimeZoneInfo> tz = id => { try { return id == "" ? TimeZoneInfo.Local : TimeZoneInfo.FindSystemTimeZoneById(id); } catch { return TimeZoneInfo.Local; } };
-        Func<string, string> nameOf = id => id == "" ? "You" : (c.List.FirstOrDefault(p => p.Zone == id) ?? new Place { Name = tz(id).Id }).Name;
-        b.Section("Places");
-        b.Choice("You", "Where you are", names, Math.Max(0, ids.IndexOf(idA)), i => { c.MeetA = ids[i]; c.Save(); b.Refresh(); }, 320);
-        b.Choice("Them", "Where they are", names, Math.Max(0, ids.IndexOf(idB)), i => { c.MeetB = ids[i]; c.Save(); b.Refresh(); }, 320);
-        var starts = new[] { 6, 7, 8, 9, 10 }; var ends = new[] { 15, 16, 17, 18, 19, 20 };
-        Func<int, string> hr = h => c.Use24h ? h + ":00" : (h % 12 == 0 ? 12 : h % 12) + (h < 12 ? "am" : "pm");
-        b.Choice("Work starts", null, starts.Select(hr).ToArray(), Math.Max(0, Array.IndexOf(starts, c.WorkStart)), i => { c.WorkStart = starts[i]; c.Save(); b.Refresh(); }, 140);
-        b.Choice("Work ends", null, ends.Select(hr).ToArray(), Math.Max(0, Array.IndexOf(ends, c.WorkEnd)), i => { c.WorkEnd = ends[i]; c.Save(); b.Refresh(); }, 140);
-        b.Section("Today");
-        TimeZoneInfo za = tz(idA), zb = tz(idB);
-        var day = TimeZoneInfo.ConvertTime(DateTime.UtcNow, za).Date;
-        b.Add(new MeetingStrip { A = za, B = zb, NameA = nameOf(idA), NameB = nameOf(idB), From = c.WorkStart, To = c.WorkEnd, Day = day, Size = new Size(b.Width, (int)(76 * b.K)), Margin = new Padding((int)(4 * b.K), 0, 0, (int)(8 * b.K)) });
-        var overlap = Meeting.Overlap(za, zb, day, c.WorkStart, c.WorkEnd);
-        var theirs = overlap.Select(h => TimeZoneInfo.ConvertTime(DateTime.SpecifyKind(day.AddHours(h), DateTimeKind.Unspecified), za, zb).Hour).OrderBy(h => h).ToList();
-        b.Hint(overlap.Count == 0 ? "No shared working hours with these settings. Wider working hours may help."
-            : "Both at work: " + string.Join(", ", Meeting.Ranges(overlap, c.Use24h)) + " for you, which is " + string.Join(", ", Meeting.Ranges(theirs, c.Use24h)) + " for them.", 3);
     }
 
     void Changed() { c.Save(); Tick(); Render(true); }
@@ -1685,7 +1557,7 @@ class ClockForm : Form
             }
     }
 
-    static string Prompt(string title, string label, string value)
+    internal static string Prompt(string title, string label, string value)
     {
         using (var f = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(340, 110), BackColor = Color.FromArgb(27, 31, 44), ForeColor = Color.FromArgb(232, 236, 244), Font = new Font("Segoe UI", 9.5f), TopMost = true })
         {
@@ -1697,6 +1569,553 @@ class ClockForm : Form
             f.AcceptButton = ok; f.CancelButton = cancel;
             return f.ShowDialog() == DialogResult.OK ? tb.Text : null;
         }
+    }
+}
+
+// ======================================================================= Alarms and timers window (the Signal layout of Kinetik Notes and Calendar)
+// One painted window: a header, a left list of tools, the page, and a right rail with what rings next and what is running.
+class ToolsForm : Form
+{
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
+
+    static readonly string[] Keys = { "Alarms", "Timer", "Stopwatch", "Focus", "Meeting" };
+    static readonly string[] Titles = { "Alarms", "Timer", "Stopwatch", "Focus", "Meeting planner" };
+    static readonly int[] DayBits = { 1, 2, 3, 4, 5, 6, 0 }; // Monday first; bit 0 of Alarm.Days is Sunday
+
+    readonly ClockForm app;
+    Settings c { get { return app.Cfg; } }
+    string page = "Alarms";
+    float S = 1, scroll, maxScroll;
+    Theme th = Theme.All[0];
+    string capKey;
+    RectangleF contentR;
+    readonly List<Tuple<RectangleF, Action, bool>> hits = new List<Tuple<RectangleF, Action, bool>>(); // area, click, on the scrolled page
+    bool inPage;
+    readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
+    readonly SolidBrush br = new SolidBrush(Color.White);
+    readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 100 };
+    static readonly StringFormat Fl = new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter, LineAlignment = StringAlignment.Center };
+    static readonly StringFormat Fr = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center };
+    static readonly StringFormat Fc = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
+    public ToolsForm(ClockForm app, string startPage)
+    {
+        this.app = app;
+        if (startPage != null && Array.IndexOf(Keys, startPage) >= 0) page = startPage;
+        Text = "Kinetik Clock: alarms and timers";
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        AutoScaleMode = AutoScaleMode.None;
+        StartPosition = FormStartPosition.CenterScreen;
+        S = DeviceDpi / 96f;
+        ClientSize = new Size((int)(1240 * S), (int)(760 * S));
+        MinimumSize = new Size((int)(900 * S), (int)(560 * S));
+        DoubleBuffered = true; ResizeRedraw = true;
+        tick.Tick += (s, e) => { if (Visible) Invalidate(); };
+        tick.Start();
+    }
+
+    public void SetPage(string key) { if (Array.IndexOf(Keys, key) >= 0) { page = key; scroll = 0; Invalidate(); } }
+
+    public void Shot(string path) { using (var b = new Bitmap(Width, Height)) { DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); b.Save(path, ImageFormat.Png); } }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { tick.Dispose(); foreach (var f in fonts.Values) f.Dispose(); fonts.Clear(); br.Dispose(); }
+        base.Dispose(disposing);
+    }
+
+    // ---- drawing helpers
+    Font F(float px, bool bold = false)
+    {
+        var k = "t" + px + bold + S;
+        Font f; if (!fonts.TryGetValue(k, out f)) fonts[k] = f = new Font(Draw.Family, px * S, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+        return f;
+    }
+
+    Font D(float px)
+    {
+        var k = "d" + px + S + th.Run;
+        Font f;
+        if (!fonts.TryGetValue(k, out f))
+        {
+            bool run = th.Run && Draw.HasFont("Bahnschrift");
+            string fam = run ? "Bahnschrift" : Draw.HasFont("Impact") ? "Impact" : Draw.Family;
+            fonts[k] = f = new Font(fam, (run ? px * 0.9f : px) * S, run || fam == Draw.Family ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+        }
+        return f;
+    }
+
+    Color Ink { get { return Theme.SigInk; } }
+    Color Dim(Color c0, float t) { return Draw.Mix(c0, th.Bg, t); }
+
+    void Txt(Graphics g, string s, Font f, Color col, RectangleF r, StringFormat fmt) { br.Color = col; g.DrawString(s, f, br, r, fmt); }
+    void Box(Graphics g, RectangleF r, Color col) { br.Color = col; g.FillRectangle(br, r); }
+    void Outline(Graphics g, RectangleF r, Color col, float w = 1) { using (var p = new Pen(col, w * S)) g.DrawRectangle(p, r.X, r.Y, r.Width, r.Height); }
+    void Hline(Graphics g, float x0, float x1, float y, Color col, float w = 1) { using (var p = new Pen(col, w * S)) g.DrawLine(p, x0, y, x1, y); }
+    void Hit(RectangleF r, Action a) { hits.Add(Tuple.Create(r, a, inPage)); }
+    float W(float px) { return px * S; }
+
+    // Small spaced-out label.
+    void Label(Graphics g, string s, float x, float y, float w, Color col) { Txt(g, s.ToUpperInvariant(), F(11, true), col, new RectangleF(x, y, w, 16 * S), Fl); }
+
+    // Outlined (or filled) button; kind 0 ink outline, 1 accent outline, 2 filled ink, 3 filled accent.
+    RectangleF Btn(Graphics g, string text, float x, float y, float w, float h, int kind, Action click)
+    {
+        var r = new RectangleF(x, y, w, h);
+        Color line = kind == 1 ? th.Label : th.Text;
+        if (kind == 2) Box(g, r, th.Text); else if (kind == 3) Box(g, r, th.Accent); else Outline(g, r, line, 1);
+        Txt(g, text, F(13, true), kind == 2 ? th.Bg : kind == 3 ? Ink : line, r, Fc);
+        if (click != null) Hit(r, click);
+        return r;
+    }
+
+    // Section heading: display type with a ruled line, count or note at the right.
+    float Sec(Graphics g, string title, string right, float x, float y, float w)
+    {
+        Txt(g, title.ToUpperInvariant(), D(20), th.Text, new RectangleF(x, y, w * 0.7f, 26 * S), Fl);
+        if (right != null) Txt(g, right, F(12), th.Sub, new RectangleF(x, y, w, 26 * S), Fr);
+        Hline(g, x, x + w, y + 27 * S, th.Text, 2);
+        return y + 36 * S;
+    }
+
+    string Clock(DateTime t) { return c.Use24h ? t.ToString("HH:mm", CultureInfo.InvariantCulture) : t.ToString("h:mm", CultureInfo.InvariantCulture); }
+    string Ampm(DateTime t) { return c.Use24h ? "" : t.Hour < 12 ? "AM" : "PM"; }
+
+    void SetTheme()
+    {
+        th = Theme.Get(c.ThemeName);
+        var key = th.Name + th.Bg.ToArgb() + th.Text.ToArgb();
+        if (key == capKey || !IsHandleCreated) return;
+        capKey = key;
+        try
+        {
+            int dark = th.Light ? 0 : 1, cap = th.Bg.R | (th.Bg.G << 8) | (th.Bg.B << 16), txt = th.Text.R | (th.Text.G << 8) | (th.Text.B << 16);
+            DwmSetWindowAttribute(Handle, 20, ref dark, 4); DwmSetWindowAttribute(Handle, 35, ref cap, 4); DwmSetWindowAttribute(Handle, 36, ref txt, 4); DwmSetWindowAttribute(Handle, 34, ref cap, 4);
+        }
+        catch { }
+    }
+
+    // The next alarm to ring: when, and which.
+    static DateTime? NextAlarm(List<Alarm> list, DateTime now, out Alarm which)
+    {
+        which = null; DateTime? best = null;
+        foreach (var a in list)
+        {
+            if (!a.On) continue;
+            for (int d = 0; d < 8; d++)
+            {
+                var t = now.Date.AddDays(d).AddHours(a.Hour).AddMinutes(a.Minute);
+                if (t <= now) continue;
+                if (a.Days != 0 && (a.Days >> (int)t.DayOfWeek & 1) == 0) continue;
+                if (best == null || t < best) { best = t; which = a; }
+                break;
+            }
+        }
+        return best;
+    }
+
+    // ---- painting
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        SetTheme();
+        hits.Clear();
+        int ti = Array.IndexOf(Keys, page);
+        float Wd = ClientSize.Width, Ht = ClientSize.Height, hdr = 46 * S, navW = 200 * S, railW = 300 * S;
+        g.Clear(th.Bg);
+        var now = DateTime.Now;
+
+        // header
+        Box(g, new RectangleF(22 * S, (hdr - 24 * S) / 2, 24 * S, 24 * S), th.Accent);
+        Txt(g, "K", D(18), Ink, new RectangleF(22 * S, (hdr - 24 * S) / 2 + 1 * S, 24 * S, 24 * S), Fc);
+        var tw = g.MeasureString("KINETIK CLOCK", F(13, true)).Width;
+        Txt(g, "KINETIK CLOCK", F(13, true), th.Text, new RectangleF(58 * S, 0, 200 * S, hdr), Fl);
+        Txt(g, "v" + Program.Version, F(12), th.Sub, new RectangleF(58 * S + tw + 4 * S, 0, 100 * S, hdr), Fl);
+        Hline(g, 0, Wd, hdr, th.Line);
+
+        // left list
+        Hline(g, navW, navW, hdr, th.Line); using (var p = new Pen(th.Line, 1)) g.DrawLine(p, navW, hdr, navW, Ht);
+        Txt(g, "Tools", F(12), th.Sub, new RectangleF(22 * S, hdr + 14 * S, 150 * S, 20 * S), Fl);
+        var alarms = Alarms.Parse(c.Alarms);
+        for (int i = 0; i < Keys.Length; i++)
+        {
+            var r = new RectangleF(12 * S, hdr + 40 * S + i * 35 * S, navW - 24 * S, 32 * S);
+            bool on = i == ti; string cnt = i == 0 ? alarms.Count.ToString() : i == 1 && app.Timers.Count > 0 ? app.Timers.Count.ToString() : "";
+            if (on) Box(g, r, th.Accent);
+            Txt(g, Titles[i], F(14, on), on ? Ink : th.Text, new RectangleF(r.X + 10 * S, r.Y, r.Width - 40 * S, r.Height), Fl);
+            Txt(g, cnt, F(13, on), on ? Ink : th.Sub, new RectangleF(r.X, r.Y, r.Width - 10 * S, r.Height), Fr);
+            string k = Keys[i]; Hit(r, () => SetPage(k));
+        }
+        Hline(g, 12 * S, navW - 12 * S, Ht - 92 * S, th.Line);
+        var lk = new RectangleF(12 * S, Ht - 84 * S, navW - 24 * S, 32 * S); var pl = new RectangleF(12 * S, Ht - 50 * S, navW - 24 * S, 32 * S);
+        Txt(g, "Look", F(14), th.Text, new RectangleF(lk.X + 10 * S, lk.Y, lk.Width, lk.Height), Fl); Hit(lk, () => app.ShowSettings("Look"));
+        Txt(g, "Places", F(14), th.Text, new RectangleF(pl.X + 10 * S, pl.Y, pl.Width, pl.Height), Fl); Hit(pl, () => app.ShowSettings("Clocks"));
+
+        // page header
+        float mx = navW + 24 * S, mw = Wd - navW - railW - 48 * S, my = hdr + 12 * S;
+        string big; Action act = null; string actText = null;
+        switch (page)
+        {
+            case "Alarms": big = alarms.Count.ToString(); actText = "+ New alarm"; act = NewAlarm; break;
+            case "Timer": big = app.Timers.Count.ToString(); actText = "+ Custom timer"; act = CustomTimer; break;
+            case "Stopwatch": big = app.Watch.Laps.Count.ToString(); break;
+            case "Focus": big = ((int)Math.Ceiling(Math.Max(0, (app.Focus.Active ? app.Focus.Remaining(now) : Pomodoro.Length(app.Focus.Phase, c.FocusMin, c.ShortMin, c.LongMin)).TotalMinutes))).ToString(); break;
+            default: big = ""; break;
+        }
+        string sub = (ti + 1).ToString("00") + " / " + Keys[ti].ToUpperInvariant() + (page == "Focus" ? " · ROUND " + (app.Focus.Phase == 0 ? app.Focus.Done % 4 + 1 : Math.Max(1, app.Focus.Done % 4 == 0 ? 4 : app.Focus.Done % 4)) + " OF 4" : "");
+        float bigW = 0;
+        if (big != "") { bigW = g.MeasureString(big, D(100)).Width - 12 * S; Txt(g, big, D(100), th.Text, new RectangleF(mx - 6 * S, my - 8 * S, bigW + 20 * S, 100 * S), Fl); }
+        float tx = mx + bigW + (big != "" ? 14 * S : 0);
+        Txt(g, sub, F(11, true), th.Label, new RectangleF(tx, my + 50 * S, mw, 16 * S), Fl);
+        Txt(g, Titles[ti].ToUpperInvariant(), D(34), th.Text, new RectangleF(tx, my + 62 * S, mw, 44 * S), Fl);
+        if (act != null) Btn(g, actText, mx + mw - 140 * S, my + 62 * S, 140 * S, 34 * S, 1, act);
+        float ruleY = my + 106 * S;
+        Box(g, new RectangleF(mx, ruleY, mw, 5 * S), th.Text);
+
+        // page body, scrolled and clipped
+        contentR = new RectangleF(mx, ruleY + 8 * S, mw, Ht - ruleY - 8 * S);
+        var save = g.Save();
+        g.SetClip(contentR); inPage = true;
+        float y = contentR.Y + 6 * S - scroll;
+        float end;
+        switch (page)
+        {
+            case "Alarms": end = PageAlarms(g, alarms, mx, y, mw); break;
+            case "Timer": end = PageTimer(g, mx, y, mw); break;
+            case "Stopwatch": end = PageStopwatch(g, mx, y, mw); break;
+            case "Focus": end = PageFocus(g, mx, y, mw, now); break;
+            default: end = PageMeeting(g, mx, y, mw); break;
+        }
+        maxScroll = Math.Max(0, end + scroll - contentR.Bottom + 16 * S);
+        if (scroll > maxScroll) scroll = maxScroll;
+        g.Restore(save); inPage = false;
+
+        // right rail
+        using (var p = new Pen(th.Line, 1)) g.DrawLine(p, Wd - railW, hdr, Wd - railW, Ht);
+        Rail(g, alarms, Wd - railW + 20 * S, hdr + 18 * S, railW - 40 * S, now);
+    }
+
+    void Rail(Graphics g, List<Alarm> alarms, float x, float y, float w, DateTime now)
+    {
+        Alarm which; var next = NextAlarm(alarms, now, out which);
+        Label(g, next == null ? "Next rings" : "Next rings · " + Clock(next.Value) + " " + Ampm(next.Value), x, y, w, th.Sub);
+        var card = new RectangleF(x, y + 24 * S, w, 104 * S);
+        Box(g, card, th.Accent); Box(g, new RectangleF(card.X, card.Y, card.Width, 5 * S), th.Text);
+        if (next != null)
+        {
+            var left = next.Value - now;
+            Txt(g, (which.Label == "" ? "ALARM" : which.Label.ToUpperInvariant()) + " · IN", F(11, true), Ink, new RectangleF(card.X + 12 * S, card.Y + 12 * S, card.Width - 24 * S, 16 * S), Fl);
+            string t = left.TotalHours >= 1 ? (int)left.TotalHours + ":" + left.Minutes.ToString("00") + ":" + left.Seconds.ToString("00") : left.Minutes.ToString("00") + ":" + left.Seconds.ToString("00");
+            Txt(g, t, D(54), Ink, new RectangleF(card.X + 10 * S, card.Y + 26 * S, card.Width - 20 * S, 60 * S), Fl);
+            float frac = (float)Math.Max(0, Math.Min(1, 1 - left.TotalHours / 24.0));
+            Box(g, new RectangleF(card.X + 12 * S, card.Bottom - 16 * S, card.Width - 24 * S, 6 * S), Color.FromArgb(60, 0, 0, 0));
+            Box(g, new RectangleF(card.X + 12 * S, card.Bottom - 16 * S, (card.Width - 24 * S) * frac, 6 * S), Ink);
+        }
+        else Txt(g, "NO ALARM SET", D(26), Ink, new RectangleF(card.X + 12 * S, card.Y + 20 * S, card.Width - 24 * S, 60 * S), Fl);
+
+        var running = new List<KeyValuePair<string, string>>();
+        foreach (var t in app.Timers.OrderBy(t => t.End)) running.Add(new KeyValuePair<string, string>(t.Name, Dur.Span(t.End - now)));
+        if (app.Focus.Active) running.Add(new KeyValuePair<string, string>(app.Focus.Name + (app.Focus.Running ? "" : " (paused)"), Dur.Span(app.Focus.Remaining(now))));
+        if (app.Watch.Running) running.Add(new KeyValuePair<string, string>("Stopwatch", Dur.Span(app.Watch.Elapsed(now))));
+        float ry = Sec(g, "Running", running.Count.ToString(), x, card.Bottom + 16 * S, w);
+        if (running.Count == 0) { Txt(g, "Nothing running.", F(12), th.Sub, new RectangleF(x, ry, w, 24 * S), Fl); ry += 30 * S; }
+        foreach (var kv in running.Take(5))
+        {
+            Txt(g, kv.Key, F(13), th.Text, new RectangleF(x, ry, w - 70 * S, 30 * S), Fl);
+            Txt(g, kv.Value, D(19), th.Text, new RectangleF(x, ry, w, 30 * S), Fr);
+            Hline(g, x, x + w, ry + 31 * S, th.Line); ry += 32 * S;
+        }
+        var ev = NextUp.Read();
+        ry = Sec(g, "Next event", "Calendar", x, ry + 14 * S, w);
+        if (ev != null && ev.Start > now)
+        {
+            Txt(g, ev.Title, F(13), th.Text, new RectangleF(x, ry, w - 70 * S, 30 * S), Fl);
+            Txt(g, Clock(ev.Start) + Ampm(ev.Start).ToLowerInvariant(), D(19), th.Text, new RectangleF(x, ry, w, 30 * S), Fr);
+        }
+        else Txt(g, "Nothing coming up.", F(12), th.Sub, new RectangleF(x, ry, w, 24 * S), Fl);
+    }
+
+    // ---- pages (each returns the y below its last row)
+    float PageAlarms(Graphics g, List<Alarm> list, float x, float y, float w)
+    {
+        if (list.Count == 0) { Txt(g, "No alarms yet. Add one with + New alarm.", F(13), th.Sub, new RectangleF(x, y, w, 30 * S), Fl); y += 40 * S; }
+        for (int i = 0; i < list.Count; i++)
+        {
+            int idx = i; var a = list[i]; float rh = 62 * S;
+            var when = DateTime.Today.AddHours(a.Hour).AddMinutes(a.Minute);
+            Color tc = a.On ? th.Text : Dim(th.Text, 0.62f), sc = a.On ? th.Sub : Dim(th.Sub, 0.55f);
+            Txt(g, (i + 1).ToString("00"), F(12), th.Sub, new RectangleF(x, y, 26 * S, rh), Fl);
+            string tm = Clock(when); var tmW = g.MeasureString(tm, D(40)).Width - 8 * S;
+            Txt(g, tm, D(40), tc, new RectangleF(x + 28 * S, y - 2 * S, tmW + 20 * S, rh), Fl);
+            Txt(g, Ampm(when), F(12, true), sc, new RectangleF(x + 28 * S + tmW + 4 * S, y + 10 * S, 30 * S, rh), Fl);
+            Hit(new RectangleF(x + 28 * S, y, 150 * S, rh), () => EditTime(idx));
+            // from the right: remove, switch, day chips
+            float xr = x + w;
+            var rm = new RectangleF(xr - 22 * S, y + (rh - 22 * S) / 2, 22 * S, 22 * S);
+            Txt(g, "✕", F(13), th.Sub, rm, Fc); Hit(rm, () => Edit(idx, null, true));
+            var sw = new RectangleF(rm.X - 12 * S - 36 * S, y + (rh - 18 * S) / 2, 36 * S, 18 * S);
+            if (a.On) Box(g, sw, th.Accent); else Outline(g, sw, th.Text);
+            Box(g, new RectangleF(a.On ? sw.Right - 15 * S : sw.X + 3 * S, sw.Y + 3 * S, 12 * S, 12 * S), a.On ? Ink : th.Text);
+            Hit(sw, () => Edit(idx, al => al.On = !al.On));
+            float cx = sw.X - 16 * S - 7 * 23 * S;
+            string[] ln = { "M", "T", "W", "T", "F", "S", "S" };
+            for (int d = 0; d < 7; d++)
+            {
+                int bit = DayBits[d]; bool onDay = (a.Days >> bit & 1) == 1;
+                var cr = new RectangleF(cx + d * 23 * S, y + (rh - 20 * S) / 2, 20 * S, 20 * S);
+                if (onDay) Box(g, cr, a.On ? th.Text : Dim(th.Text, 0.6f)); else Outline(g, cr, th.Line);
+                Txt(g, ln[d], F(10, true), onDay ? th.Bg : th.Sub, cr, Fc);
+                Hit(cr, () => Edit(idx, al => al.Days ^= 1 << bit));
+            }
+            float lx = x + 28 * S + Math.Max(150 * S, tmW + 44 * S) + 6 * S;
+            var lr = new RectangleF(lx, y + 10 * S, cx - lx - 12 * S, 22 * S);
+            Txt(g, a.Label == "" ? "Alarm" : a.Label, F(15, true), tc, lr, Fl); Hit(lr, () => RenameAlarm(idx));
+            var dr = new RectangleF(lx, y + 32 * S, cx - lx - 12 * S, 20 * S);
+            Txt(g, Alarms.DaysText(a.Days) + (a.On ? "" : " · off"), F(12), sc, dr, Fl); Hit(dr, () => Edit(idx, al => al.Days = Alarms.NextRepeat(al.Days)));
+            Hline(g, x, x + w, y + rh, th.Line); y += rh;
+        }
+        Txt(g, "Click a time or label to change it, a day to switch it, or the days text to cycle every day, weekdays, weekends, once. An alarm opens a window you can snooze for five minutes or dismiss, and plays a sound until you do. Alarms ring while Kinetik Clock is running.",
+            F(12), th.Sub, new RectangleF(x, y + 14 * S, w, 60 * S), new StringFormat());
+        return y + 80 * S;
+    }
+
+    float PageTimer(Graphics g, float x, float y, float w)
+    {
+        y = Sec(g, "Start a timer", "Click one to start", x, y, w);
+        float bw = (w - 5 * 8 * S - 3 * S) / 6;
+        int[] mins = { 1, 5, 10, 15, 30, 60 };
+        for (int i = 0; i < 6; i++)
+        {
+            int m = mins[i]; var r = new RectangleF(x + i * (bw + 8 * S), y, bw, 52 * S);
+            Outline(g, r, th.Text, 1.5f);
+            Txt(g, m.ToString(), D(26), th.Text, new RectangleF(r.X, r.Y + 2 * S, r.Width, 34 * S), Fc);
+            Txt(g, "MIN", F(10, true), th.Sub, new RectangleF(r.X, r.Y + 34 * S, r.Width, 14 * S), Fc);
+            Hit(r, () => StartTimer(TimeSpan.FromMinutes(m)));
+        }
+        y += 74 * S;
+        y = Sec(g, "Running", app.Timers.Count.ToString(), x, y, w);
+        if (app.Timers.Count == 0) { Txt(g, "Nothing running. Timers count down on the clock, too.", F(13), th.Sub, new RectangleF(x, y, w, 30 * S), Fl); y += 36 * S; }
+        var now = DateTime.Now;
+        foreach (var t in app.Timers.OrderBy(t => t.End).ToList())
+        {
+            var tt = t; float rh = 56 * S;
+            Txt(g, t.Name, F(15, true), th.Text, new RectangleF(x, y + 6 * S, w - 200 * S, 24 * S), Fl);
+            Txt(g, "Ends " + t.End.ToString(c.Use24h ? "HH:mm:ss" : "h:mm:ss tt", CultureInfo.InvariantCulture), F(12), th.Sub, new RectangleF(x, y + 30 * S, w - 200 * S, 20 * S), Fl);
+            Txt(g, Dur.Span(t.End - now), D(36), th.Text, new RectangleF(x, y, w - 40 * S, rh), Fr);
+            var rm = new RectangleF(x + w - 22 * S, y + (rh - 22 * S) / 2, 22 * S, 22 * S);
+            Txt(g, "✕", F(13), th.Sub, rm, Fc); Hit(rm, () => { app.Timers.Remove(tt); app.Started(); Invalidate(); });
+            Hline(g, x, x + w, y + rh, th.Line); y += rh;
+        }
+        return y;
+    }
+
+    float PageStopwatch(Graphics g, float x, float y, float w)
+    {
+        var card = new RectangleF(x, y, w, 150 * S);
+        Box(g, card, th.Accent); Box(g, new RectangleF(card.X, card.Y, card.Width, 5 * S), th.Text);
+        Txt(g, app.Watch.Running ? "RUNNING" : "ELAPSED", F(11, true), Ink, new RectangleF(card.X + 14 * S, card.Y + 14 * S, 300 * S, 16 * S), Fl);
+        Txt(g, Watch.Text(app.Watch.Elapsed(DateTime.Now)), D(84), Ink, new RectangleF(card.X + 12 * S, card.Y + 34 * S, card.Width - 24 * S, 100 * S), Fl);
+        y = card.Bottom + 14 * S;
+        Btn(g, app.Watch.Running ? "Stop" : "Start", x, y, 100 * S, 36 * S, 2, () => { if (app.Watch.Running) app.Watch.Stop(DateTime.Now); else app.Watch.Start(DateTime.Now); app.Started(); Invalidate(); });
+        Btn(g, "Lap", x + 110 * S, y, 100 * S, 36 * S, 0, () => { app.Watch.Lap(DateTime.Now); Invalidate(); });
+        Btn(g, "Reset", x + 220 * S, y, 100 * S, 36 * S, 0, () => { app.Watch.Reset(); app.Started(); Invalidate(); });
+        y += 56 * S;
+        if (app.Watch.Laps.Count > 0)
+        {
+            y = Sec(g, "Laps", app.Watch.Laps.Count.ToString(), x, y, w);
+            for (int i = app.Watch.Laps.Count - 1; i >= 0; i--)
+            {
+                float rh = 44 * S;
+                Txt(g, (i + 1).ToString("00"), F(12), th.Sub, new RectangleF(x, y, 30 * S, rh), Fl);
+                Txt(g, "Lap " + (i + 1), F(14, true), th.Text, new RectangleF(x + 34 * S, y + 4 * S, 200 * S, 20 * S), Fl);
+                Txt(g, "+" + Watch.Text(app.Watch.Split(i)), F(12), th.Sub, new RectangleF(x + 34 * S, y + 24 * S, 200 * S, 18 * S), Fl);
+                Txt(g, Watch.Text(app.Watch.Laps[i]), D(26), th.Text, new RectangleF(x, y, w, rh), Fr);
+                Hline(g, x, x + w, y + rh, th.Line); y += rh;
+            }
+        }
+        return y;
+    }
+
+    float PageFocus(Graphics g, float x, float y, float w, DateTime now)
+    {
+        var f = app.Focus;
+        var card = new RectangleF(x, y, w, 170 * S);
+        Box(g, card, th.Accent); Box(g, new RectangleF(card.X, card.Y, card.Width, 5 * S), th.Text);
+        var total = Pomodoro.Length(f.Phase, c.FocusMin, c.ShortMin, c.LongMin);
+        var left = f.Active ? f.Remaining(now) : total;
+        string lab = f.Phase == 0 ? (f.Running ? "FOCUSING" : f.Active ? "FOCUS · PAUSED" : "FOCUS") : f.Name.ToUpperInvariant() + (f.Running || !f.Active ? "" : " · PAUSED");
+        Txt(g, lab + " · " + (int)total.TotalMinutes + " MIN", F(11, true), Ink, new RectangleF(card.X + 14 * S, card.Y + 14 * S, card.Width, 16 * S), Fl);
+        Txt(g, Dur.Span(left), D(84), Ink, new RectangleF(card.X + 12 * S, card.Y + 34 * S, card.Width - 24 * S, 100 * S), Fl);
+        float frac = total.TotalSeconds <= 0 ? 0 : (float)Math.Max(0, Math.Min(1, 1 - left.TotalSeconds / total.TotalSeconds));
+        Box(g, new RectangleF(card.X + 14 * S, card.Bottom - 20 * S, card.Width - 28 * S, 6 * S), Color.FromArgb(60, 0, 0, 0));
+        Box(g, new RectangleF(card.X + 14 * S, card.Bottom - 20 * S, (card.Width - 28 * S) * frac, 6 * S), Ink);
+        y = card.Bottom + 14 * S;
+        Btn(g, f.Running ? "Pause" : f.Active ? "Resume" : "Start", x, y, 110 * S, 36 * S, 2, () => { if (f.Running) f.Pause(DateTime.Now); else f.Start(DateTime.Now, c.FocusMin, c.ShortMin, c.LongMin); app.Started(); Invalidate(); });
+        Btn(g, "Skip", x + 120 * S, y, 100 * S, 36 * S, 0, () => { f.Advance(DateTime.Now, c.FocusMin, c.ShortMin, c.LongMin); app.Started(); Invalidate(); });
+        Btn(g, "Reset", x + 230 * S, y, 100 * S, 36 * S, 0, () => { f.Reset(); app.Started(); Invalidate(); });
+        y += 58 * S;
+        y = Sec(g, "Lengths", "Changes apply from the next phase", x, y, w);
+        y = Chips(g, "Focus", new[] { 15, 20, 25, 30, 45, 50 }, c.FocusMin, v => { c.FocusMin = v; }, x, y);
+        y = Chips(g, "Short break", new[] { 3, 5, 10 }, c.ShortMin, v => { c.ShortMin = v; }, x, y);
+        y = Chips(g, "Long break", new[] { 10, 15, 20, 30 }, c.LongMin, v => { c.LongMin = v; }, x, y);
+        return y;
+    }
+
+    // A labelled row of chips (minutes or hours), the chosen one filled.
+    float Chips(Graphics g, string label, int[] values, int current, Action<int> pick, float x, float y, Func<int, string> text = null)
+    {
+        Txt(g, label, F(14, true), th.Text, new RectangleF(x, y, 130 * S, 34 * S), Fl);
+        for (int i = 0; i < values.Length; i++)
+        {
+            int v = values[i]; var r = new RectangleF(x + 140 * S + i * 62 * S, y, 56 * S, 34 * S);
+            bool on = v == current;
+            if (on) Box(g, r, th.Text); else Outline(g, r, th.Text);
+            Txt(g, text != null ? text(v) : v.ToString(), F(13, true), on ? th.Bg : th.Text, r, Fc);
+            Hit(r, () => { pick(v); c.Save(); Invalidate(); });
+        }
+        Hline(g, x, x + 1000 * S, y + 42 * S, th.Line); // clipped by the page
+        return y + 46 * S;
+    }
+
+    float PageMeeting(Graphics g, float x, float y, float w)
+    {
+        var zones = TimeZoneInfo.GetSystemTimeZones();
+        string idA = c.MeetA, idB = c.MeetB;
+        if (idA == "" && idB == "") idB = c.List.Select(p => p.Zone).FirstOrDefault(z => z != "") ?? "";
+        Func<string, TimeZoneInfo> tz = id => { try { return id == "" ? TimeZoneInfo.Local : TimeZoneInfo.FindSystemTimeZoneById(id); } catch { return TimeZoneInfo.Local; } };
+        Func<string, string> nameOf = id => id == "" ? "This PC" : (c.List.FirstOrDefault(p => p.Zone == id) ?? new Place { Name = tz(id).StandardName }).Name;
+        y = Sec(g, "Places and hours", null, x, y, w);
+        Txt(g, "You", F(14, true), th.Text, new RectangleF(x, y, 130 * S, 36 * S), Fl);
+        Btn(g, nameOf(idA) + "  ▾", x + 140 * S, y, 260 * S, 36 * S, 0, () => PickZone(true));
+        y += 46 * S;
+        Txt(g, "Them", F(14, true), th.Text, new RectangleF(x, y, 130 * S, 36 * S), Fl);
+        Btn(g, nameOf(idB) + "  ▾", x + 140 * S, y, 260 * S, 36 * S, 0, () => PickZone(false));
+        y += 46 * S;
+        Func<int, string> hr = h => c.Use24h ? h + ":00" : (h % 12 == 0 ? 12 : h % 12) + (h < 12 ? "am" : "pm");
+        y = Chips(g, "Work starts", new[] { 6, 7, 8, 9, 10 }, c.WorkStart, v => c.WorkStart = v, x, y, hr);
+        y = Chips(g, "Work ends", new[] { 15, 16, 17, 18, 19, 20 }, c.WorkEnd, v => c.WorkEnd = v, x, y, hr);
+        y = Sec(g, "Today", "Your hours on top, theirs below", x, y + 6 * S, w);
+        TimeZoneInfo za = tz(idA), zb = tz(idB);
+        var day = TimeZoneInfo.ConvertTime(DateTime.UtcNow, za).Date;
+        var overlap = Meeting.Overlap(za, zb, day, c.WorkStart, c.WorkEnd);
+        float cw = w / 24f, ch = 34 * S;
+        for (int row = 0; row < 2; row++)
+        {
+            var z = row == 0 ? za : zb; float ry = y + row * (ch + 4 * S);
+            for (int h = 0; h < 24; h++)
+            {
+                var local = TimeZoneInfo.ConvertTime(DateTime.SpecifyKind(day.AddHours(h), DateTimeKind.Unspecified), za, z);
+                int lh = local.Hour; bool work = lh >= c.WorkStart && lh < c.WorkEnd, both = overlap.Contains(h);
+                var r = new RectangleF(x + h * cw, ry, cw, ch);
+                Box(g, r, both ? th.Accent : work ? Draw.Mix(th.Bg, th.Text, 0.22f) : Draw.Mix(th.Bg, th.Text, 0.06f));
+                Txt(g, lh.ToString(), F(10, true), both ? Ink : work ? th.Text : th.Sub, r, Fc);
+                Outline(g, r, th.Bg, 1);
+            }
+        }
+        y += 2 * ch + 12 * S;
+        var theirs = overlap.Select(h => TimeZoneInfo.ConvertTime(DateTime.SpecifyKind(day.AddHours(h), DateTimeKind.Unspecified), za, zb).Hour).OrderBy(h => h).ToList();
+        Txt(g, overlap.Count == 0 ? "No shared working hours with these settings. Wider working hours may help."
+            : "Both at work: " + string.Join(", ", Meeting.Ranges(overlap, c.Use24h)) + " for you, which is " + string.Join(", ", Meeting.Ranges(theirs, c.Use24h)) + " for them.",
+            F(13), th.Text, new RectangleF(x, y, w, 50 * S), new StringFormat());
+        return y + 60 * S;
+    }
+
+    // ---- actions
+    void Edit(int idx, Action<Alarm> f, bool remove = false)
+    {
+        var l = Alarms.Parse(c.Alarms);
+        if (idx < l.Count) { if (remove) l.RemoveAt(idx); else f(l[idx]); }
+        c.Alarms = Alarms.Join(l); c.Save(); Invalidate();
+    }
+
+    void EditTime(int idx)
+    {
+        var l = Alarms.Parse(c.Alarms); if (idx >= l.Count) return;
+        var t = ClockForm.Prompt("Alarm time", "Time (for example 7:30 or 6:45pm):", new DateTime(2000, 1, 1, l[idx].Hour, l[idx].Minute, 0).ToString("HH:mm"));
+        if (t == null) return;
+        var span = Alarms.ParseTime(t);
+        if (span == null) { MessageBox.Show(this, "That isn't a time. Try 7:30 or 6:45pm.", "Kinetik Clock"); return; }
+        Edit(idx, a => { a.Hour = span.Value.Hours; a.Minute = span.Value.Minutes; });
+        var s = Alarms.Parse(c.Alarms); c.Alarms = Alarms.Join(s.OrderBy(x => x.Hour * 60 + x.Minute)); c.Save();
+    }
+
+    void RenameAlarm(int idx)
+    {
+        var l = Alarms.Parse(c.Alarms); if (idx >= l.Count) return;
+        var t = ClockForm.Prompt("Alarm label", "Label:", l[idx].Label);
+        if (t != null) Edit(idx, a => a.Label = t.Trim());
+    }
+
+    void NewAlarm()
+    {
+        var t = ClockForm.Prompt("New alarm", "Time (for example 7:30 or 6:45pm):", "7:00");
+        if (t == null) return;
+        var span = Alarms.ParseTime(t);
+        if (span == null) { MessageBox.Show(this, "That isn't a time. Try 7:30 or 6:45pm.", "Kinetik Clock"); return; }
+        var label = ClockForm.Prompt("New alarm", "Label (optional):", "") ?? "";
+        var l = Alarms.Parse(c.Alarms);
+        l.Add(new Alarm { Hour = span.Value.Hours, Minute = span.Value.Minutes, Label = label.Trim() });
+        c.Alarms = Alarms.Join(l.OrderBy(x => x.Hour * 60 + x.Minute)); c.Save(); Invalidate();
+    }
+
+    void StartTimer(TimeSpan len) { app.Timers.Add(new RunningTimer { End = DateTime.Now + len, Name = Dur.Span(len) + " timer" }); app.Started(); Invalidate(); }
+
+    void CustomTimer()
+    {
+        var t = ClockForm.Prompt("Timer", "How long? (for example 90s, 12m, 1h30m or 12:30)", "10m");
+        if (t == null) return;
+        var len = Dur.ParseDuration(t);
+        if (len == null || len.Value.TotalSeconds < 1 || len.Value.TotalHours > 24) { MessageBox.Show(this, "That isn't a length of time. Try 90s, 12m or 1h30m.", "Kinetik Clock"); return; }
+        StartTimer(len.Value);
+    }
+
+    // The place menu: this PC, the clock's own places, then any other time zone.
+    void PickZone(bool you)
+    {
+        var m = new ContextMenuStrip();
+        Action<string> set = id => { if (you) c.MeetA = id; else c.MeetB = id; c.Save(); Invalidate(); };
+        m.Items.Add("This PC", null, (s, e) => set(""));
+        foreach (var p in c.List) if (p.Zone != "") { var z = p.Zone; m.Items.Add(p.Name, null, (s, e) => set(z)); }
+        m.Items.Add(new ToolStripSeparator());
+        m.Items.Add("Another time zone…", null, (s, e) =>
+        {
+            using (var f = new Form { Text = "Time zone", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(420, 90), Font = new Font("Segoe UI", 9.5f) })
+            {
+                var zs = TimeZoneInfo.GetSystemTimeZones().ToList();
+                var cb = new ComboBox { Left = 12, Top = 14, Width = 396, DropDownStyle = ComboBoxStyle.DropDownList };
+                cb.Items.AddRange(zs.Select(z => (object)z.DisplayName).ToArray()); cb.SelectedIndex = 0;
+                var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Left = 252, Top = 52, Width = 75 };
+                var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Left = 333, Top = 52, Width = 75 };
+                f.Controls.AddRange(new Control[] { cb, ok, cancel }); f.AcceptButton = ok; f.CancelButton = cancel;
+                if (f.ShowDialog(this) == DialogResult.OK) set(zs[cb.SelectedIndex].Id);
+            }
+        });
+        m.Show(Cursor.Position);
+    }
+
+    // ---- input
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left) return;
+        for (int i = hits.Count - 1; i >= 0; i--)
+            // a page row scrolled out of sight must not be clickable
+            if (hits[i].Item1.Contains(e.Location) && (!hits[i].Item3 || contentR.Contains(e.Location))) { hits[i].Item2(); return; }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        bool over = false;
+        foreach (var h in hits) if (h.Item1.Contains(e.Location) && (!h.Item3 || contentR.Contains(e.Location))) { over = true; break; }
+        Cursor = over ? Cursors.Hand : Cursors.Default;
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        scroll = Math.Max(0, Math.Min(maxScroll, scroll - e.Delta / 120f * 48 * S)); Invalidate();
     }
 }
 
@@ -1781,10 +2200,10 @@ class ThemeTile : Control
         var inner = new RectangleF(I(8), I(8), Width - I(16), Height - I(34));
         if (ThemeName == "Auto")
         {
-            Mini(g, inner, Theme.Get("Midnight"));
+            Mini(g, inner, Theme.Get("Signal Dark"));
             var st = g.Save();
             g.SetClip(new RectangleF(inner.X + inner.Width / 2, inner.Y, inner.Width, inner.Height));
-            Mini(g, inner, Theme.Get("Light"));
+            Mini(g, inner, Theme.Get("Signal Light"));
             g.Restore(st);
         }
         else Mini(g, inner, Theme.Get(ThemeName));

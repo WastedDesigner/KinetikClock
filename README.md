@@ -14,10 +14,19 @@ It's a small portable app with no installer and no account. It's a companion to 
 </p>
 <p>
   <img src="screenshots/widget-bigtype.png" alt="The Big type style in Signal Dark" width="300">
-  <img src="screenshots/widget-bigtype-light.png" alt="The Big type style in Signal Light" width="300">
+  <img src="screenshots/widget-runner.png" alt="Kinetik Clock in Runner Dark" width="300">
+  <img src="screenshots/widget-runner-light.png" alt="Kinetik Clock in Runner Light" width="300">
 </p>
+<img src="screenshots/tools-alarms.png" alt="The alarms and timers window in Signal Dark" width="760">
+<img src="screenshots/tools-alarms-light.png" alt="The alarms window in Signal Light" width="760">
 
 > **About this project:** I made this for my own desktop and decided to share it in case anyone else finds it useful. If you run into a bug or have an idea for a feature, please [open an issue](../../issues).
+
+## What's new in 3.1
+
+- **A new alarms and timers window** in the same Signal layout as Kinetik Notes and Calendar: a list of tools on the left (Alarms, Timer, Stopwatch, Focus, Meeting planner), the page in the middle with a big Impact count and heading, and a right rail with what rings next, what is running and your next calendar event. Click an alarm's time or label to change it, tap the day chips to switch days, and start a timer with one click.
+- **Fewer themes:** the widget now has just four: **Signal Dark**, **Signal Light**, **Runner Dark** and **Runner Light** (yellow, Bahnschrift type), plus Match Windows and Match app theme. Anyone on an older theme is moved to Signal Dark.
+- Runner Dark and Runner Light are also in the shared app theme.
 
 ## What's new in 3.0
 
@@ -63,7 +72,7 @@ Windows 10 or 11 (64-bit) with the [.NET 10 Desktop Runtime](https://dotnet.micr
 
 Needs the .NET 10 SDK: `dotnet publish -c Release -p:PublishSingleFile=true -p:DebugType=none -o .` writes `KinetikClock.exe` in this folder.
 
-`KinetikClock.exe --demo` runs a separate copy with made-up places that reads and saves no settings, which is how the screenshots were made. Add `--theme Light` (or any theme name) or `--light` for Signal Light, `--style N` for a style, and `--shot file.png` to save the rendered card.
+`KinetikClock.exe --demo` runs a separate copy with made-up places that reads and saves no settings, which is how the screenshots were made. Add `--theme Light` (or any theme name) or `--light` for Signal Light, `--style N` for a style, and `--shot file.png` to save the rendered card. `--tools Alarms` opens the alarms and timers window, and `--toolshot file.png` saves it.
 
 ## Tests and packaging
 
