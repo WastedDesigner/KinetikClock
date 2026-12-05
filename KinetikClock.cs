@@ -24,7 +24,7 @@ using Microsoft.Win32;
 
 static class Program
 {
-    public const string Version = "3.1.1";
+    public const string Version = "3.1.2";
     // --demo: made-up places, nothing read from or saved to this PC. "--theme Name" picks its theme (for screenshots).
     public static bool Demo;
     public static string DemoTheme; public static int DemoStyle; public static bool DemoFull, DemoNext; // --next: a made-up next calendar event
@@ -176,7 +176,7 @@ class Settings
                 if (k != null && ok && k.GetValue("SignalLook") == null) { s.ThemeName = "Signal Dark"; s.SignalLook = 1; KinetikSuite.Look.Save("Signal Dark", "Signal"); } // 3.0.0: the new look, once
         }
         catch { ok = false; }
-        if (s.ThemeName != "Auto" && s.ThemeName != "App" && !Theme.All.Any(t => t.Name == s.ThemeName)) s.ThemeName = "Signal Dark"; // the other colour themes were cut in 3.1
+        if (s.ThemeName != "Auto" && s.ThemeName != "App" && !Theme.All.Any(t => string.Equals(t.Name, s.ThemeName, StringComparison.OrdinalIgnoreCase))) s.ThemeName = "Signal Dark"; // the other colour themes were cut in 3.1
         KinetikSuite.SettingsValidation.Sanitize(s); return s;
     }
 
@@ -572,10 +572,13 @@ class Theme
 
     public static readonly Theme[] All =
     {
-        new Theme("Signal Dark", C(13, 14, 15), C(244, 241, 234), C(141, 146, 150), C(255, 90, 0), false),
-        new Theme("Signal Light", C(247, 243, 235), C(8, 8, 7), C(107, 102, 92), C(255, 90, 0), true),
-        new Theme("Runner Dark", C(18, 22, 24), C(247, 247, 242), C(176, 190, 192), C(255, 242, 0), false),
-        new Theme("Runner Light", C(244, 244, 242), C(10, 10, 10), C(76, 85, 85), C(0, 150, 220), true),
+        new Theme("Signal dark", C(13, 14, 15), C(244, 241, 234), C(141, 146, 150), C(255, 90, 0), false),
+        new Theme("Signal OLED", C(0, 0, 0), C(244, 241, 234), C(141, 146, 150), C(255, 90, 0), false),
+        new Theme("Signal light", C(247, 243, 235), C(8, 8, 7), C(107, 102, 92), C(255, 90, 0), true),
+        new Theme("Runner dark", C(18, 22, 24), C(247, 247, 242), C(176, 190, 192), C(255, 242, 0), false),
+        new Theme("Runner OLED", C(0, 0, 0), C(247, 247, 242), C(176, 190, 192), C(255, 242, 0), false),
+        new Theme("Runner light", C(244, 244, 242), C(10, 10, 10), C(76, 85, 85), C(0, 150, 220), true),
+        new Theme("Runner cyan", C(10, 29, 44), C(233, 249, 250), C(157, 198, 208), C(0, 235, 230), false),
     };
 
     public static Theme Get(string name)
@@ -593,7 +596,7 @@ class Theme
             catch { }
             return Get(light ? "Signal Light" : "Signal Dark");
         }
-        foreach (var t in All) if (t.Name == name) return t;
+        foreach (var t in All) if (string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)) return t;
         return All[0];
     }
 }
@@ -2142,7 +2145,7 @@ class ThemePicker : Form
         var flow = new FlowLayoutPanel { Left = (int)(16 * k), Top = (int)(16 * k), Width = (int)(3 * 118 * k), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MaximumSize = new Size((int)(3 * 118 * k), 0), WrapContents = true, BackColor = Page };
         foreach (var name in new[] { "Auto", "App" }.Concat(Theme.All.Select(t => t.Name)))
         {
-            var tile = new ThemeTile(name, name == current, k);
+            var tile = new ThemeTile(name, string.Equals(name, current, StringComparison.OrdinalIgnoreCase), k);
             tile.Click += (s, e) =>
             {
                 foreach (ThemeTile o in flow.Controls) o.SetSelected(o == tile);
