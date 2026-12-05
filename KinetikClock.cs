@@ -24,7 +24,7 @@ using Microsoft.Win32;
 
 static class Program
 {
-    public const string Version = "3.1.2";
+    public const string Version = "3.1.3";
     // --demo: made-up places, nothing read from or saved to this PC. "--theme Name" picks its theme (for screenshots).
     public static bool Demo;
     public static string DemoTheme; public static int DemoStyle; public static bool DemoFull, DemoNext; // --next: a made-up next calendar event
@@ -985,7 +985,7 @@ class ClockForm : Form
     bool TwoLine { get { return Dial || c.Style == 2 || c.Style == 4; } }
     Theme Th { get { return Theme.Get(c.ThemeName); } }
     bool SigOn { get { return Th.Sig && Draw.HasDisplay(Th); } }
-    float Hdr { get { return SigOn ? 48 * u : 0; } }
+    float Hdr { get { return SigOn ? 54 * u : 0; } }
     bool Hero { get { return SigOn && c.Style == 4; } } // Signal + Big type: the first place is a huge time
     float RowHAt(int i) { return Hero && i == 0 ? 104 * u : RowH; }
     float RowH { get { return (c.Style == 1 ? 40 : c.Style == 4 ? 60 : c.Style == 2 ? 58 : 54) * u; } }
@@ -1166,11 +1166,11 @@ class ClockForm : Form
             if (sig)
             {
                 // header: a small accent label, the weekday in Impact, the date at the right, and a heavy rule
-                float hy = card.Y + 5 * u + 8 * u;
+                float hy = card.Y + 5 * u + 6 * u, sh = subF.GetHeight(g), ih = impF.GetHeight(g), wy = hy + sh - 2 * u;
                 var now = DateTime.Now;
                 using (var lb = new SolidBrush(th.Label)) g.DrawString("WORLD CLOCK", subF, lb, card.X + pad, hy);
-                g.DrawString(now.ToString("dddd").ToUpperInvariant(), impF, text, card.X + pad, hy + 11 * u);
-                g.DrawString(now.ToString("d MMM yyyy"), subF, sub, new RectangleF(card.X + pad, hy + 14 * u, card.Width - pad * 2, 20 * u), fmtR);
+                g.DrawString(now.ToString("dddd").ToUpperInvariant(), impF, text, card.X + pad, wy);
+                g.DrawString(now.ToString("d MMM yyyy"), subF, sub, new RectangleF(card.X + pad, wy + ih - sh - 3 * u, card.Width - pad * 2, 20 * u), fmtR);
                 using (var pen = new Pen(th.Text, 2 * u)) g.DrawLine(pen, card.X + pad, card.Y + Hdr + 6 * u, card.Right - pad, card.Y + Hdr + 6 * u);
                 y = card.Y + Hdr + pad;
             }
@@ -1179,7 +1179,7 @@ class ClockForm : Form
                 rh = RowHAt(i);
                 var pl = places[i];
                 var there = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, pl.Tz);
-                homeRow = sig && i == 0 && !Hero && c.Style != 3 && c.Style != 5; // the first place is the solid accent block
+                homeRow = sig && i == 0 && !Hero; // the first place is the solid accent block
                 if (sig) { text.Color = homeRow ? Theme.SigInk : th.Text; sub.Color = homeRow ? Color.FromArgb(185, Theme.SigInk) : th.Sub; }
                 if (homeRow) using (var hb = new SolidBrush(th.Accent)) g.FillRectangle(hb, card.X, y, card.Width, rh);
                 else if (i > 0) using (var pen = new Pen(th.Line, 1)) g.DrawLine(pen, card.X + pad, y, card.Right - pad, y);
