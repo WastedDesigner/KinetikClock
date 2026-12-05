@@ -987,7 +987,7 @@ class ClockForm : Form
     bool SigOn { get { return Th.Sig && Draw.HasDisplay(Th); } }
     float Hdr { get { return SigOn ? 54 * u : 0; } }
     bool Hero { get { return SigOn && c.Style == 4; } } // Signal + Big type: the first place is a huge time
-    float RowHAt(int i) { return Hero && i == 0 ? 104 * u : RowH; }
+    float RowHAt(int i) { return Hero && i == 0 ? 104 * u : i == 0 && SigOn ? RowH * 2 : RowH; } // Signal/Runner: the local place takes two rows
     float RowH { get { return (c.Style == 1 ? 40 : c.Style == 4 ? 60 : c.Style == 2 ? 58 : 54) * u; } }
 
     string TimeText(DateTime t, out string suffix)
@@ -1050,7 +1050,7 @@ class ClockForm : Form
     string Fam { get { return c.FontName != "" && Draw.HasFont(c.FontName) ? c.FontName : Theme.IsTerm(c.ThemeName) ? Theme.Mono : Draw.Family; } }
 
     // The card's fonts, made again only when the font, size or style changes rather than every second.
-    Font nameF, subF, timeF, ampmF, impF, heroF;
+    Font nameF, subF, timeF, ampmF, impF, heroF, homeF;
     string fontKey;
     static readonly StringFormat fmtR = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
     static readonly StringFormat fmtL = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
@@ -1071,14 +1071,15 @@ class ClockForm : Form
             timeF.Dispose(); timeF = Draw.Display(Th, (c.Style == 4 ? (c.Seconds ? 21 : 25) : Dial ? 21 : 18) * u / dpiFix);
             impF = Draw.Display(Th, 16 * u / dpiFix);
             heroF = Draw.Display(Th, (c.Seconds ? 44 : 62) * u / dpiFix);
+            homeF = Draw.Display(Th, (c.Seconds ? 34 : 42) * u / dpiFix);
         }
         fontKey = key;
     }
 
     void DisposeFonts()
     {
-        foreach (var f in new[] { nameF, subF, timeF, ampmF, impF, heroF }) if (f != null) f.Dispose();
-        nameF = subF = timeF = ampmF = impF = heroF = null; fontKey = null;
+        foreach (var f in new[] { nameF, subF, timeF, ampmF, impF, heroF, homeF }) if (f != null) f.Dispose();
+        nameF = subF = timeF = ampmF = impF = heroF = homeF = null; fontKey = null;
     }
 
     void PaintCard(Graphics target, List<Place> places, DateTime nowUtc, int cardW, int cardH, float pad)
@@ -1195,9 +1196,26 @@ class ClockForm : Form
                     using (var pen = new Pen(th.Text, 4 * u)) g.DrawLine(pen, x, y + rh - 4 * u, card.Right - pad, y + rh - 4 * u);
                     continue;
                 }
+                if (homeRow)
+                {
+                    // the local place on two rows: name and offset above, a big time below, the dial at the right
+                    string hs, ht = TimeText(there, out hs);
+                    float dd = Dial ? rh * 0.72f : 0, dx = card.Right - pad - dd;
+                    if (Dial)
+                    {
+                        var dr = new RectangleF(dx, y + (rh - dd) / 2, dd, dd);
+                        if (c.Style == 3) { DrawOrbit(g, dr, there, th); dr.Inflate(-6 * u, -6 * u); }
+                        DrawDial(g, dr, there, th);
+                    }
+                    g.DrawString((pl.Name == "" ? "LOCAL" : pl.Name.ToUpperInvariant()) + "  ·  " + OffsetText(local, there).Split('·').Last().Trim() + " · " + there.ToString("ddd"), ampmF, sub, new RectangleF(x, y + 9 * u, dx - x, 20 * u), fmtL);
+                    var hw = g.MeasureString(ht, homeF, 600, fmtL).Width;
+                    g.DrawString(ht, homeF, text, new RectangleF(x, y + rh * 0.34f, hw + 20 * u, rh * 0.62f), fmtL);
+                    if (hs != "") g.DrawString(hs, ampmF, sub, new RectangleF(x + hw - 4 * u, y + rh * 0.34f + homeF.GetHeight(g) * 0.55f, 60 * u, 20 * u), fmtL);
+                    continue;
+                }
                 if (Dial)
                 {
-                    float d = (c.Style == 3 ? 44 : 36) * u;
+                    float d = (c.Style == 3 ? 44 : 36) * u * 1;
                     var dr = new RectangleF(x, y + (rh - d) / 2, d, d);
                     if (c.Style == 3) { DrawOrbit(g, dr, there, th); dr.Inflate(-6 * u, -6 * u); }
                     if (c.Style == 5) // galaxy: a soft accent halo behind each dial
@@ -1226,8 +1244,9 @@ class ClockForm : Form
                     g.DrawString(suffix, ampmF, sub, new RectangleF(right - sw, y + rh * 0.08f, sw, rh), fmtR);
                     right -= sw + 1 * u;
                 }
-                var tw = g.MeasureString(t, timeF, 400, fmtR).Width;
-                g.DrawString(t, timeF, text, new RectangleF(right - tw, y, tw, rh), fmtR);
+                var tf = homeRow && homeF != null ? homeF : timeF;
+                var tw = g.MeasureString(t, tf, 400, fmtR).Width;
+                g.DrawString(t, tf, text, new RectangleF(right - tw, y, tw, rh), fmtR);
                 right -= tw + 8 * u;
 
                 // name and offset on the left
