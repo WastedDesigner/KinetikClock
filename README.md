@@ -9,11 +9,21 @@
 It's a small portable app with no installer and no account. It's a companion to [Kinetik Stats](https://github.com/WastedDesigner/Kinetik), the taskbar system monitor, and [Kinetik Calendar](https://github.com/WastedDesigner/KinetikCalendar), and shares their look.
 
 <p>
-  <img src="screenshots/widget.png" alt="Kinetik Clock in the Midnight theme, showing London, New York, Tokyo, Sydney and San Francisco" width="380">
-  <img src="screenshots/widget-light.png" alt="Kinetik Clock in the Light theme" width="380">
+  <img src="screenshots/widget.png" alt="Kinetik Clock in Signal Dark, with the home city as an orange block" width="300">
+  <img src="screenshots/widget-light.png" alt="Kinetik Clock in Signal Light" width="300">
+</p>
+<p>
+  <img src="screenshots/widget-bigtype.png" alt="The Big type style in Signal Dark" width="300">
+  <img src="screenshots/widget-bigtype-light.png" alt="The Big type style in Signal Light" width="300">
 </p>
 
 > **About this project:** I made this for my own desktop and decided to share it in case anyone else finds it useful. If you run into a bug or have an idea for a feature, please [open an issue](../../issues).
+
+## What's new in 3.0
+
+- **The Signal look**, shared with Kinetik Stats, Notes, Hub and Calendar: a square card with an orange rule across the top, a header with the weekday in Impact and the date, a solid orange block for your first place, Impact times and a ruled footer. **Signal Dark** and **Signal Light** are the new widget themes and the new default; the **Big type** style turns the first place into a huge time.
+- **App theme:** Signal Dark, Signal Light and a Signal orange accent are added to the shared app theme, so the settings window and menus can match. An older install is moved to Signal Dark once, and every other theme is still there.
+- Still on **.NET 10**.
 
 ## What's new in 2.2
 
@@ -29,9 +39,6 @@ Part of the Kinetik apps, with [Kinetik Stats](https://github.com/WastedDesigner
 - **App theme:** one theme and accent colour for every Kinetik app's windows and menus: Match Windows, Graphite, OLED black, Midnight, Nord, Mocha, Forest, Light or Paper, with a Sky, Violet, Mint, Amber, Rose or Coral accent or your Windows accent. Pick it in Settings → General, under **App theme** in the right-click menu, in Kinetik Hub or in Kinetik Stats, and every app follows.
 - **Widget themes:** new **OLED black** and **Mocha**, and **Match app theme**, which uses the app theme and accent colour.
 - **New icon** in the Kinetik apps' "Graphite glass" style.
-
-<img src="screenshots/settings.png" alt="The Clocks page of Kinetik Clock's settings" width="600">
-<img src="screenshots/settings-look.png" alt="The Look page" width="600">
 
 ## Features
 
@@ -56,7 +63,7 @@ Windows 10 or 11 (64-bit) with the [.NET 10 Desktop Runtime](https://dotnet.micr
 
 Needs the .NET 10 SDK: `dotnet publish -c Release -p:PublishSingleFile=true -p:DebugType=none -o .` writes `KinetikClock.exe` in this folder.
 
-`KinetikClock.exe --demo` runs a separate copy with made-up places that reads and saves no settings, which is how the screenshots were made. Add `--theme Light` (or any theme name) to pick its theme.
+`KinetikClock.exe --demo` runs a separate copy with made-up places that reads and saves no settings, which is how the screenshots were made. Add `--theme Light` (or any theme name) or `--light` for Signal Light, `--style N` for a style, and `--shot file.png` to save the rendered card.
 
 ## Tests and packaging
 

@@ -20,11 +20,11 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Kinetik Clock")]
 [assembly: AssemblyProduct("Kinetik Clock")]
 [assembly: AssemblyCopyright("Copyright © 2026 Akila Sella Hennedige")]
-[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyVersion("3.0.0.0")]
 
 static class Program
 {
-    public const string Version = "2.3.0";
+    public const string Version = "3.0.0";
     // --demo: made-up places, nothing read from or saved to this PC. "--theme Name" picks its theme (for screenshots).
     public static bool Demo;
     public static string DemoTheme; public static int DemoStyle; public static bool DemoFull, DemoNext; // --next: a made-up next calendar event
@@ -36,6 +36,9 @@ static class Program
         Demo = args.Contains("--demo"); DemoFull = args.Contains("--full"); DemoNext = args.Contains("--next"); // --full: seconds, offsets, scale and places like a real setup
         int ti = Array.IndexOf(args, "--theme");
         if (ti >= 0 && ti + 1 < args.Length) DemoTheme = args[ti + 1];
+        if (args.Contains("--light")) DemoTheme = "Signal Light";
+        int shi = Array.IndexOf(args, "--shot"); // --demo --shot file.png: save the rendered card (for screenshots)
+        if (shi >= 0 && shi + 1 < args.Length) Environment.SetEnvironmentVariable("KINETIK_SHOT", args[shi + 1]);
         int si = Array.IndexOf(args, "--style");
         if (si >= 0 && si + 1 < args.Length) int.TryParse(args[si + 1], out DemoStyle);
         bool created;
@@ -79,7 +82,8 @@ class Settings
     public int FocusMin = 25, ShortMin = 5, LongMin = 15, WorkStart = 9, WorkEnd = 17; // the focus timer's lengths; the meeting planner's working hours
     public bool Locked, Snap = true, Seconds, ShowOffset = true, ClickThrough, ShowNext = true;
     public bool Use24h = CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains("H");
-    public string ThemeName = "Midnight", FontName = ""; // "" = Segoe UI Variable Text
+    public int SignalLook = 1; // 0 only while an older install is read: 3.0.0 moves it to the Signal theme once
+    public string ThemeName = "Signal Dark", FontName = ""; // "" = Segoe UI Variable Text
     public string Alarms = "", MeetA = "", MeetB = ""; // Alarms: see Alarms.Parse; MeetA/B: the meeting planner's time zone ids ("" = this PC)
     public string Places = "Local=\nLondon=GMT Standard Time\nNew York=Eastern Standard Time\nTokyo=Tokyo Standard Time";
 
@@ -116,7 +120,7 @@ class Settings
         if (Program.Demo)
             return new Settings
             {
-                Layer = 2, Style = Program.DemoStyle, ThemeName = Program.DemoTheme ?? "Midnight", X = 240, Y = 160, ShowOffset = Program.DemoFull, Seconds = Program.DemoFull, Scale = Program.DemoFull ? 106 : 100, Opacity = Program.DemoFull ? 95 : CommonMenu.DefaultOpacity,
+                Layer = 2, Style = Program.DemoStyle, ThemeName = Program.DemoTheme ?? "Signal Dark", X = 240, Y = 160, ShowOffset = Program.DemoFull, Seconds = Program.DemoFull, Scale = Program.DemoFull ? 106 : 100, Opacity = Program.DemoFull ? 95 : CommonMenu.DefaultOpacity,
                 Places = (Program.DemoFull ? "Local=" + (char)10 + "" : "") + "London=GMT Standard Time\nNew York=Eastern Standard Time\nTokyo=Tokyo Standard Time\nSydney=AUS Eastern Standard Time\nSan Francisco=Pacific Standard Time"
             };
         Settings s = null;
@@ -156,6 +160,8 @@ class Settings
                         }
                         catch { ok = false; }
                     }
+            using (var k = Registry.CurrentUser.OpenSubKey(KeyPath))
+                if (k != null && ok && k.GetValue("SignalLook") == null) { s.ThemeName = "Signal Dark"; s.SignalLook = 1; KinetikSuite.Look.Save("Signal Dark", "Signal"); } // 3.0.0: the new look, once
         }
         catch { ok = false; }
         KinetikSuite.SettingsValidation.Sanitize(s); return s;
@@ -519,13 +525,15 @@ class Theme
     public readonly string Name;
     public readonly Color Bg, Text, Sub, Accent;
     public readonly bool Light;
+    public bool Sig; // Signal: square card, orange rule, Impact type (needs Impact installed, see Clock.SigOn)
+    public static readonly Color SigInk = Color.FromArgb(8, 8, 7);
 
     public Theme(string name, Color bg, Color text, Color sub, Color accent, bool light)
     {
-        Name = name; Bg = bg; Text = text; Sub = sub; Accent = accent; Light = light;
+        Name = name; Bg = bg; Text = text; Sub = sub; Accent = accent; Light = light; Sig = name.StartsWith("Signal");
     }
 
-    public Color Line { get { return Term ? Color.FromArgb(110, Sub) : Light ? Color.FromArgb(30, 0, 0, 0) : Color.FromArgb(28, 255, 255, 255); } }
+    public Color Line { get { return Sig ? (Light ? C(217, 211, 197) : C(42, 45, 48)) : Term ? Color.FromArgb(110, Sub) : Light ? Color.FromArgb(30, 0, 0, 0) : Color.FromArgb(28, 255, 255, 255); } }
 
     static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
 
@@ -549,6 +557,8 @@ class Theme
 
     public static readonly Theme[] All =
     {
+        new Theme("Signal Dark", C(13, 14, 15), C(244, 241, 234), C(141, 146, 150), C(255, 90, 0), false),
+        new Theme("Signal Light", C(247, 243, 235), C(8, 8, 7), C(107, 102, 92), C(255, 90, 0), true),
         new Theme("Midnight", C(22, 22, 26), C(242, 242, 246), C(168, 168, 180), C(240, 88, 88), false),
         new Theme("Navy", C(22, 27, 40), C(236, 240, 248), C(138, 150, 176), C(77, 166, 255), false),
         new Theme("Graphite", C(40, 40, 44), C(236, 236, 236), C(160, 160, 166), C(255, 159, 10), false),
@@ -572,7 +582,7 @@ class Theme
     public static Theme Get(string name)
     {
         // "App" follows the theme and accent colour every Kinetik app shares.
-        if (name == "App") { var l = KinetikSuite.Look.Current; return new Theme("App", l.Card, l.Text, l.Sub, l.Accent, l.Light); }
+        if (name == "App") { var l = KinetikSuite.Look.Current; return new Theme("App", l.Card, l.Text, l.Sub, l.Accent, l.Light) { Sig = l.Name != null && l.Name.StartsWith("Signal") }; }
         if (name == "Auto")
         {
             bool light = false;
@@ -582,7 +592,7 @@ class Theme
                     light = k != null && Convert.ToInt32(k.GetValue("AppsUseLightTheme", 0)) == 1;
             }
             catch { }
-            return Get(light ? "Light" : "Midnight");
+            return Get(light ? "Signal Light" : "Signal Dark");
         }
         foreach (var t in All) if (t.Name == name) return t;
         return All[0];
@@ -611,6 +621,7 @@ static class Draw
     {
         var p = new GraphicsPath();
         rad = Math.Min(rad, Math.Min(r.Width, r.Height) / 2);
+        if (rad < 0.5f) { p.AddRectangle(r); return p; } // square corners (Signal): a zero-size arc is invalid in GDI+
         float d = rad * 2;
         p.AddArc(r.X, r.Y, d, d, 180, 90);
         p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
@@ -957,8 +968,14 @@ class ClockForm : Form
 
     // 0 and 1 are the original styles. 2 to 5 keep the same multi-city card with a different row.
     static readonly string[] StyleNames = { "Dials", "Compact", "Daylight", "Orbit", "Big type", "Galaxy" };
+    bool homeRow; // while painting: this row is the Signal accent block
     bool Dial { get { return c.Style == 0 || c.Style == 3 || c.Style == 5; } }
     bool TwoLine { get { return Dial || c.Style == 2 || c.Style == 4; } }
+    Theme Th { get { return Theme.Get(c.ThemeName); } }
+    bool SigOn { get { return Th.Sig && Draw.HasFont("Impact"); } }
+    float Hdr { get { return SigOn ? 48 * u : 0; } }
+    bool Hero { get { return SigOn && c.Style == 4; } } // Signal + Big type: the first place is a huge time
+    float RowHAt(int i) { return Hero && i == 0 ? 104 * u : RowH; }
     float RowH { get { return (c.Style == 1 ? 40 : c.Style == 4 ? 60 : c.Style == 2 ? 58 : 54) * u; } }
 
     string TimeText(DateTime t, out string suffix)
@@ -997,7 +1014,8 @@ class ClockForm : Form
         u = DeviceDpi / 96f * c.Scale / 100f;
         margin = (int)(14 * u);
         float pad = 14 * u;
-        int cardW = (int)(c.Width * u), cardH = (int)(pad * 2 + Math.Max(1, places.Count) * RowH + (footer != "" ? 26 * u : 0));
+        float rowsH = 0; for (int i = 0; i < Math.Max(1, places.Count); i++) rowsH += RowHAt(i);
+        int cardW = (int)(c.Width * u), cardH = (int)(pad * 2 + Hdr + rowsH + (footer != "" ? 26 * u : 0));
         winW = cardW + margin * 2; winH = cardH + margin * 2;
 
         bool wantThrough = c.Locked && c.ClickThrough;
@@ -1020,7 +1038,7 @@ class ClockForm : Form
     string Fam { get { return c.FontName != "" && Draw.HasFont(c.FontName) ? c.FontName : Theme.IsTerm(c.ThemeName) ? Theme.Mono : Draw.Family; } }
 
     // The card's fonts, made again only when the font, size or style changes rather than every second.
-    Font nameF, subF, timeF, ampmF;
+    Font nameF, subF, timeF, ampmF, impF, heroF;
     string fontKey;
     static readonly StringFormat fmtR = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
     static readonly StringFormat fmtL = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
@@ -1028,7 +1046,7 @@ class ClockForm : Form
     void EnsureFonts()
     {
         float dpiFix = DeviceDpi / 96f;
-        var key = Fam + "|" + u + "|" + dpiFix + "|" + c.Style + c.Seconds;
+        var key = Fam + "|" + u + "|" + dpiFix + "|" + c.Style + c.Seconds + SigOn;
         if (key == fontKey) return;
         DisposeFonts();
         var fam = Fam;
@@ -1036,13 +1054,19 @@ class ClockForm : Form
         subF = new Font(fam, 8.5f * u / dpiFix, GraphicsUnit.Point);
         timeF = new Font(fam, (c.Style == 4 ? (c.Seconds ? 20 : 25) : Dial ? 19 : 16) * u / dpiFix, c.Style == 4 ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Point);
         ampmF = new Font(fam, 8.5f * u / dpiFix, FontStyle.Bold, GraphicsUnit.Point);
+        if (SigOn)
+        {
+            timeF.Dispose(); timeF = new Font("Impact", (c.Style == 4 ? (c.Seconds ? 21 : 25) : Dial ? 21 : 18) * u / dpiFix, GraphicsUnit.Point);
+            impF = new Font("Impact", 16 * u / dpiFix, GraphicsUnit.Point);
+            heroF = new Font("Impact", (c.Seconds ? 44 : 62) * u / dpiFix, GraphicsUnit.Point);
+        }
         fontKey = key;
     }
 
     void DisposeFonts()
     {
-        foreach (var f in new[] { nameF, subF, timeF, ampmF }) if (f != null) f.Dispose();
-        nameF = subF = timeF = ampmF = null; fontKey = null;
+        foreach (var f in new[] { nameF, subF, timeF, ampmF, impF, heroF }) if (f != null) f.Dispose();
+        nameF = subF = timeF = ampmF = impF = heroF = null; fontKey = null;
     }
 
     void PaintCard(Graphics target, List<Place> places, DateTime nowUtc, int cardW, int cardH, float pad)
@@ -1053,7 +1077,7 @@ class ClockForm : Form
         target.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
         var card = new RectangleF(margin, margin, cardW, cardH);
-        float rad = 16 * u;
+        float rad = SigOn ? 0 : 16 * u;
         // soft shadow
         shadow.Paint(target, winW, winH, card + "|" + u + "|" + c.Opacity, sg =>
         {
@@ -1109,6 +1133,8 @@ class ClockForm : Form
             }
             else using (var pen = new Pen(th.Line, 1)) g.DrawPath(pen, p);
         }
+        bool sig = SigOn;
+        if (sig) using (var b = new SolidBrush(th.Accent)) g.FillRectangle(b, card.X, card.Y, card.Width, 5 * u); // the orange rule across the top
 
         var local = DateTime.Now;
         if (places.Count == 0)
@@ -1125,13 +1151,38 @@ class ClockForm : Form
         using (var sub = new SolidBrush(th.Sub))
         {
             float y = card.Y + pad, rh = RowH;
+            if (sig)
+            {
+                // header: a small accent label, the weekday in Impact, the date at the right, and a heavy rule
+                float hy = card.Y + 5 * u + 8 * u;
+                var now = DateTime.Now;
+                using (var lb = new SolidBrush(th.Accent)) g.DrawString("WORLD CLOCK", subF, lb, card.X + pad, hy);
+                g.DrawString(now.ToString("dddd").ToUpperInvariant(), impF, text, card.X + pad, hy + 11 * u);
+                g.DrawString(now.ToString("d MMM yyyy"), subF, sub, new RectangleF(card.X + pad, hy + 14 * u, card.Width - pad * 2, 20 * u), fmtR);
+                using (var pen = new Pen(th.Text, 2 * u)) g.DrawLine(pen, card.X + pad, card.Y + Hdr + 6 * u, card.Right - pad, card.Y + Hdr + 6 * u);
+                y = card.Y + Hdr + pad;
+            }
             for (int i = 0; i < places.Count; i++, y += rh)
             {
+                rh = RowHAt(i);
                 var pl = places[i];
                 var there = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, pl.Tz);
-                if (i > 0) using (var pen = new Pen(th.Line, 1)) g.DrawLine(pen, card.X + pad, y, card.Right - pad, y);
+                homeRow = sig && i == 0 && !Hero && c.Style != 3 && c.Style != 5; // the first place is the solid accent block
+                if (sig) { text.Color = homeRow ? Theme.SigInk : th.Text; sub.Color = homeRow ? Color.FromArgb(185, Theme.SigInk) : th.Sub; }
+                if (homeRow) using (var hb = new SolidBrush(th.Accent)) g.FillRectangle(hb, card.X, y, card.Width, rh);
+                else if (i > 0) using (var pen = new Pen(th.Line, 1)) g.DrawLine(pen, card.X + pad, y, card.Right - pad, y);
 
                 float x = card.X + pad;
+                if (Hero && i == 0)
+                {
+                    string hs, ht = TimeText(there, out hs);
+                    var hsz = g.MeasureString(ht, heroF, 600, fmtL);
+                    g.DrawString(ht, heroF, text, new RectangleF(x, y + 2 * u, card.Width, rh - 12 * u), fmtL);
+                    using (var lb = new SolidBrush(th.Accent))
+                        g.DrawString((hs != "" ? hs + " · " : "") + (pl.Name == "" ? "LOCAL" : pl.Name.ToUpperInvariant()), ampmF, lb, x + hsz.Width - 6 * u, y + rh - 34 * u);
+                    using (var pen = new Pen(th.Text, 4 * u)) g.DrawLine(pen, x, y + rh - 4 * u, card.Right - pad, y + rh - 4 * u);
+                    continue;
+                }
                 if (Dial)
                 {
                     float d = (c.Style == 3 ? 44 : 36) * u;
@@ -1209,8 +1260,10 @@ class ClockForm : Form
             }
             if (footer != "")
             {
-                using (var pen = new Pen(th.Line, 1)) g.DrawLine(pen, card.X + pad, y, card.Right - pad, y);
-                g.DrawString(footer, subF, sub, new RectangleF(card.X + pad, y, card.Width - pad * 2, 26 * u), fmtL);
+                homeRow = false; text.Color = th.Text; sub.Color = th.Sub;
+                using (var pen = new Pen(sig ? th.Text : th.Line, 1)) g.DrawLine(pen, sig ? card.X : card.X + pad, y, sig ? card.Right : card.Right - pad, y);
+                if (sig) g.DrawString(footer.ToUpperInvariant(), ampmF, text, new RectangleF(card.X + pad, y, card.Width - pad * 2, 26 * u), fmtL);
+                else g.DrawString(footer, subF, sub, new RectangleF(card.X + pad, y, card.Width - pad * 2, 26 * u), fmtL);
             }
         }
     }
@@ -1228,8 +1281,26 @@ class ClockForm : Form
         using (var b = new SolidBrush(th.Accent)) g.FillEllipse(b, cx - 2.6f * u, cy - 2.6f * u, 5.2f * u, 5.2f * u);
     }
 
+    // Signal dial: an outline ring and ink hands, no face; ink on the accent block, the text colour elsewhere.
+    void DrawSigDial(Graphics g, RectangleF r, DateTime t, Theme th)
+    {
+        Color ic = homeRow ? Theme.SigInk : th.Text;
+        float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, rad = r.Width / 2;
+        using (var pen = new Pen(ic, 1.8f * u)) g.DrawEllipse(pen, RectangleF.Inflate(r, -u, -u));
+        Action<double, float, float> hand = (turns, len, w) =>
+        {
+            double a = turns * 2 * Math.PI;
+            using (var pen = new Pen(ic, w) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                g.DrawLine(pen, cx, cy, cx + (float)Math.Sin(a) * rad * len, cy - (float)Math.Cos(a) * rad * len);
+        };
+        hand((t.Hour % 12 + t.Minute / 60.0) / 12, 0.45f, 2.2f * u);
+        hand((t.Minute + t.Second / 60.0) / 60, 0.7f, 1.6f * u);
+        if (c.Seconds) using (var pen = new Pen(homeRow ? Theme.SigInk : th.Accent, 1 * u)) { double a = t.Second / 60.0 * 2 * Math.PI; g.DrawLine(pen, cx, cy, cx + (float)Math.Sin(a) * rad * 0.8f, cy - (float)Math.Cos(a) * rad * 0.8f); }
+    }
+
     void DrawDial(Graphics g, RectangleF r, DateTime t, Theme th)
     {
+        if (SigOn && c.Style != 3 && c.Style != 5) { DrawSigDial(g, r, t, th); return; }
         float h = t.Hour + t.Minute / 60f;
         // day 7–18, dusk/dawn blend over an hour on each side
         float dayness = h < 6 ? 0 : h < 7 ? h - 6 : h < 18 ? 1 : h < 19 ? 19 - h : 0;
