@@ -948,7 +948,7 @@ class ClockForm : Form
         if (!c.Snap) return p;
         p = Widgets.Snap(this, p);
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
-        int gap = (int)(12 * u), reach = (int)(18 * u);
+        int gap = (int)(12 * DeviceDpi / 96f), reach = (int)(18 * u);
         int left = p.X + margin, top = p.Y + margin, right = p.X + winW - margin, bottom = p.Y + winH - margin;
         if (Math.Abs(left - (wa.Left + gap)) < reach) p.X = wa.Left + gap - margin;
         else if (Math.Abs(right - (wa.Right - gap)) < reach) p.X = wa.Right - gap - winW + margin;
@@ -962,7 +962,7 @@ class ClockForm : Form
         if (c.X == int.MinValue || !Screen.AllScreens.Any(sc => sc.WorkingArea.IntersectsWith(new Rectangle(c.X, c.Y, winW, winH))))
         {
             var wa = Screen.PrimaryScreen.WorkingArea;
-            int gap = (int)(12 * u);
+            int gap = (int)(12 * DeviceDpi / 96f);
             c.X = wa.Right - gap - winW + margin;
             c.Y = wa.Top + gap - margin;
         }
@@ -985,7 +985,11 @@ class ClockForm : Form
     bool TwoLine { get { return Dial || c.Style == 2 || c.Style == 4; } }
     Theme Th { get { return Theme.Get(c.ThemeName); } }
     bool SigOn { get { return Th.Sig && Draw.HasDisplay(Th); } }
-    float Hdr { get { return SigOn ? 54 * u : 0; } }
+    // The suite header (same on Stats, Calendar, Feeds, Kite and Weather): a 5 px accent bar, the title, and a 2 px rule ending at 48 px, all in whole pixels.
+    float Pad { get { return (SigOn ? 16 : 14) * u; } }
+    float Bar { get { return (float)Math.Round(5 * u); } }
+    float HeadH { get { return (float)Math.Round(48 * u); } }
+    float Hdr { get { return SigOn ? HeadH - Pad : 0; } } // the first row starts right under the rule
     bool Hero { get { return SigOn && c.Style == 4; } } // Signal + Big type: the first place is a huge time
     float RowHAt(int i) { return Hero && i == 0 ? 104 * u : i == 0 && SigOn ? RowH * 2 : RowH; } // Signal/Runner: the local place takes two rows
     float RowH { get { return (c.Style == 1 ? 40 : c.Style == 4 ? 60 : c.Style == 2 ? 58 : 54) * u; } }
@@ -1025,7 +1029,7 @@ class ClockForm : Form
         var screen = c.X == int.MinValue ? Screen.PrimaryScreen : Screen.FromPoint(new Point(c.X + 40, c.Y + 40));
         u = DeviceDpi / 96f * c.Scale / 100f;
         margin = (int)(14 * u);
-        float pad = 14 * u;
+        float pad = Pad;
         float rowsH = 0; for (int i = 0; i < Math.Max(1, places.Count); i++) rowsH += RowHAt(i);
         int cardW = (int)(c.Width * u), cardH = (int)(pad * 2 + Hdr + rowsH + (footer != "" ? 26 * u : 0));
         winW = cardW + margin * 2; winH = cardH + margin * 2;
@@ -1055,6 +1059,8 @@ class ClockForm : Form
     static readonly StringFormat fmtR = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
     static readonly StringFormat fmtL = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
 
+    static readonly StringFormat fmtHead = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
+
     void EnsureFonts()
     {
         float dpiFix = DeviceDpi / 96f;
@@ -1069,7 +1075,7 @@ class ClockForm : Form
         if (SigOn)
         {
             timeF.Dispose(); timeF = Draw.Display(Th, (c.Style == 4 ? (c.Seconds ? 21 : 25) : Dial ? 21 : 18) * u / dpiFix);
-            impF = Draw.Display(Th, 16 * u / dpiFix);
+            impF = Draw.Display(Th, 16.5f * u / dpiFix);
             heroF = Draw.Display(Th, (c.Seconds ? 44 : 62) * u / dpiFix);
             homeF = Draw.Display(Th, (c.Seconds ? 34 : 42) * u / dpiFix);
         }
@@ -1144,10 +1150,10 @@ class ClockForm : Form
                 using (var eb = new LinearGradientBrush(card, th.Accent, th.Line, 45f) { InterpolationColors = new ColorBlend { Colors = new[] { th.Accent, Draw.Mix(th.Accent, Color.FromArgb(29, 123, 219), 0.6f), th.Line }, Positions = new[] { 0f, 0.4f, 1f } } })
                 using (var pen = new Pen(eb, 1.6f * u)) g.DrawPath(pen, p);
             }
-            else using (var pen = new Pen(th.Line, 1)) g.DrawPath(pen, p);
+            else if (!SigOn) using (var pen = new Pen(th.Line, 1)) g.DrawPath(pen, p); // Signal and Runner cards have no outline
         }
         bool sig = SigOn;
-        if (sig) using (var b = new SolidBrush(th.Accent)) g.FillRectangle(b, card.X, card.Y, card.Width, 5 * u); // the orange rule across the top
+        if (sig) using (var b = new SolidBrush(th.Accent)) g.FillRectangle(b, card.X, card.Y, card.Width, Bar); // the orange rule across the top
 
         var local = DateTime.Now;
         if (places.Count == 0)
@@ -1166,13 +1172,10 @@ class ClockForm : Form
             float y = card.Y + pad, rh = RowH;
             if (sig)
             {
-                // header: a small accent label, the weekday in Impact, the date at the right, and a heavy rule
-                float hy = card.Y + 5 * u + 6 * u, sh = subF.GetHeight(g), ih = impF.GetHeight(g), wy = hy + sh - 2 * u;
-                var now = DateTime.Now;
-                using (var lb = new SolidBrush(th.Label)) g.DrawString("WORLD CLOCK", subF, lb, card.X + pad, hy);
-                g.DrawString(now.ToString("dddd").ToUpperInvariant(), impF, text, card.X + pad, wy);
-                g.DrawString(now.ToString("d MMM yyyy"), subF, sub, new RectangleF(card.X + pad, wy + ih - sh - 3 * u, card.Width - pad * 2, 20 * u), fmtR);
-                using (var pen = new Pen(th.Text, 2 * u)) g.DrawLine(pen, card.X + pad, card.Y + Hdr + 6 * u, card.Right - pad, card.Y + Hdr + 6 * u);
+                float rule = (float)Math.Round(2 * u), bandH = HeadH - Bar - rule, ih = impF.GetHeight(g);
+                g.DrawString("WORLD CLOCK", impF, text, new RectangleF(card.X + pad, card.Y + Bar + (bandH - ih) / 2, card.Width - pad * 2, ih + u), fmtHead);
+                g.DrawString(DateTime.Now.ToString("ddd d MMM").ToUpperInvariant(), subF, sub, new RectangleF(card.X + pad, card.Y + Bar, card.Width - pad * 2, bandH), fmtR);
+                g.FillRectangle(text, card.X, card.Y + HeadH - rule, card.Width, rule);
                 y = card.Y + Hdr + pad;
             }
             for (int i = 0; i < places.Count; i++, y += rh)
